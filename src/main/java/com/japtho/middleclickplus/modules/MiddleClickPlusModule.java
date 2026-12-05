@@ -119,7 +119,7 @@ public class MiddleClickPlusModule extends Module {
     @EventHandler
     private void onMouseClick(MouseClickEvent event) {
         if (event.action != KeyAction.Press || event.button() != MOUSE_BUTTON_MIDDLE) return;
-        if (mc.player == null || mc.level == null || mc.gui.screen() != null) return;
+        if (mc.player == null || mc.level == null || mc.screen != null) return;
         if (!(mc.crosshairPickEntity instanceof Player target)) return;
         if (disableInCreative.get() && mc.player.gameMode() == GameType.CREATIVE) return;
         if (onlyWhileSneaking.get() && !mc.options.keyShift.isDown()) return;
