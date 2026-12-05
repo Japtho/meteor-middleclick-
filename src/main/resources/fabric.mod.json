@@ -1,32 +1,13 @@
 {
   "schemaVersion": 1,
-  "id": "addon-template",
+  "id": "middleclickplus",
   "version": "${version}",
-  "name": "Addon Template",
-  "description": "An addon template for Meteor Client addons.",
-  "authors": [
-    "seasnail"
-  ],
-  "contact": {
-    "sources": "https://github.com/MeteorDevelopment/meteor-addon-template"
-  },
-  "icon": "assets/template/icon.png",
+  "name": "MiddleClick+",
+  "description": "Configurable actions when middle-clicking players.",
+  "authors": ["Japtho"],
   "environment": "client",
   "entrypoints": {
-    "meteor": [
-      "com.example.addon.AddonTemplate"
-    ]
-  },
-  "mixins": [
-    "addon-template.mixins.json"
-  ],
-  "custom": {
-    "meteor-client:color": "225,25,25",
-    "modmenu": {
-      "parent": {
-        "id": "meteor-client"
-      }
-    }
+    "meteor": ["com.japtho.middleclickplus.MiddleClickPlus"]
   },
   "depends": {
     "java": ">=${jdk_version}",
