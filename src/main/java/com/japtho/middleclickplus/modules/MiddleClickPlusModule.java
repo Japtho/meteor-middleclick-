@@ -13,7 +13,6 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
-import meteordevelopment.meteorclient.events.meteor.KeyInputEvent;
 import meteordevelopment.meteorclient.systems.friends.Friend;
 import meteordevelopment.meteorclient.systems.friends.Friends;
 import meteordevelopment.meteorclient.systems.modules.Module;
@@ -481,6 +480,11 @@ public class MiddleClickPlusModule extends Module {
         String value = target.trim();
         if (value.matches("[1-9]")) {
             int slot = Integer.parseInt(value) - 1;
+            ItemStack stack = mc.player.getInventory().getItem(slot);
+            if (isWeaponItem(stack)) {
+                notifyWarning("SwapTo is limited to non-weapon items.");
+                return false;
+            }
             InvUtils.swap(slot, false);
             return true;
         }
@@ -489,7 +493,7 @@ public class MiddleClickPlusModule extends Module {
         if (!wanted.contains(":")) wanted = "minecraft:" + wanted.replace(' ', '_');
         for (int i = 0; i < 36; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty() || isWeaponItem(stack)) continue;
             String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
             if (!id.equals(wanted) && !path.equals(wanted.substring(wanted.indexOf(':') + 1))) continue;
@@ -504,6 +508,14 @@ public class MiddleClickPlusModule extends Module {
         }
         notifyWarning("SwapTo could not find item: " + target);
         return false;
+    }
+
+    private boolean isWeaponItem(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        return path.endsWith("_sword") || path.endsWith("_axe")
+            || path.equals("bow") || path.equals("crossbow")
+            || path.equals("trident") || path.equals("mace");
     }
 
     private boolean equipArmor(boolean wantElytra) {
