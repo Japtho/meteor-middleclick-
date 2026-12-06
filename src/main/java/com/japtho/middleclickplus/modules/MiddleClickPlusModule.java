@@ -471,10 +471,7 @@ public class MiddleClickPlusModule extends Module {
             }
         }
 
-        if (performed) {
-            lastActionAt = now;
-            if (notifications.get()) info("Middle-click actions executed.");
-        }
+        if (performed) lastActionAt = now;
     }
 
     private List<String> configuredActions() {
@@ -527,7 +524,7 @@ public class MiddleClickPlusModule extends Module {
             return false;
         }
 
-        ItemStack desired = findPreferredArmor(!wearingElytra);
+        ItemStack desired = findPreferredArmor(wearingElytra);
         if (desired.isEmpty()) {
             notifyWarning("No " + (wearingElytra ? "chestplate" : "elytra") + " found in your inventory.");
             return false;
