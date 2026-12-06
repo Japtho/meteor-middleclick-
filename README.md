@@ -1,17 +1,15 @@
-# MiddleClick+
+# Meteor Macro
 
-A Meteor Client addon for configurable actions when middle-clicking players.
+A Meteor Client addon for configurable Minecraft actions, chat commands and messages. Actions can be run in sequence with middle-click or individually with custom keybinds.
 
 ## Features
 
-- Run an unlimited list of commands or chat messages on a player.
-- Replace `%player%` or `%name%` with the clicked player's username.
-- Replace `%uuid%` with the clicked player's UUID.
-- Copy the clicked player's username.
-- Add, remove, or toggle players in Meteor's friend list.
-- Configure message presets and cycle through them or choose randomly.
-- Ignore existing friends, require sneak, disable in Creative, and configure a cooldown.
-- Optional action notifications.
+- Configure up to eight action slots.
+- Run actions in sequence with middle-click, or bind each slot to its own key.
+- Configure a separate delay duration for every Delay slot.
+- Use item actions, elytra equipment actions, SwapTo, friend toggling and chat commands.
+- Replace supported placeholders such as `%player%`, `%entity%`, `%uuid%`, `%coords%`, `%dimension%` and `%health%`.
+- Optional inventory search, swap-back, sneak requirement, Creative restriction, cooldown and notifications.
 
 ## Build
 
@@ -20,7 +18,7 @@ Requires JDK 25.
 Run:
 
 ```powershell
-.gradlew.bat build
+.\gradlew.bat build
 ```
 
 The addon JAR is written to `build/libs/`.
