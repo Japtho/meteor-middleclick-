@@ -26,14 +26,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemTags;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -46,7 +47,7 @@ public class MiddleClickPlusModule extends Module {
 
     private final Setting<List<String>> actions = sgActions.add(new StringListSetting.Builder()
         .name("actions")
-        .description("Actions to run on middle-click. Use a leading / for commands; otherwise text is sent as chat. Built-ins: pearl, xp, rocket, windcharge, bow, gap, egap, chorus, addfriend.")
+        .description("Actions to run on middle-click. Use a leading / for commands; otherwise text is sent as chat. Built-ins: pearl, xp, rocket, windcharge, gap, egap, chorus, elytra, addfriend.")
         .defaultValue()
         .build()
     );
@@ -108,6 +109,8 @@ public class MiddleClickPlusModule extends Module {
     private boolean isUsing;
     private boolean actionInProgress;
     private long lastActionAt;
+    private ItemStack lastEquippedElytra = ItemStack.EMPTY;
+    private ItemStack lastEquippedChestplate = ItemStack.EMPTY;
 
     public MiddleClickPlusModule() {
         super(com.japtho.middleclickplus.MiddleClickPlus.CATEGORY, "middle-click-plus",
@@ -157,12 +160,6 @@ public class MiddleClickPlusModule extends Module {
                 case "windcharge" -> {
                     if (runItemAction(Items.WIND_CHARGE, true)) performed = true;
                 }
-                case "bow" -> {
-                    if (!startedHeldAction && runItemAction(Items.BOW, false)) {
-                        performed = true;
-                        startedHeldAction = true;
-                    }
-                }
                 case "gap" -> {
                     if (!startedHeldAction && runItemAction(Items.GOLDEN_APPLE, false)) {
                         performed = true;
@@ -181,6 +178,9 @@ public class MiddleClickPlusModule extends Module {
                         startedHeldAction = true;
                     }
                 }
+                case "elytra" -> {
+                    if (swapElytra()) performed = true;
+                }
                 case "addfriend" -> {
                     if (target instanceof Player player) {
                         toggleFriend(player);
@@ -191,7 +191,7 @@ public class MiddleClickPlusModule extends Module {
                 }
                 default -> {
                     if (key.startsWith("pearl ") || key.startsWith("xp ") || key.startsWith("rocket ")
-                        || key.startsWith("windcharge ") || key.startsWith("bow ") || key.startsWith("gap ")
+                        || key.startsWith("windcharge ") || key.startsWith("gap ")
                         || key.startsWith("egap ") || key.startsWith("chorus ") || key.startsWith("addfriend ")) {
                         notifyWarning("Built-in actions do not accept arguments: " + rawAction);
                     } else {
@@ -206,6 +206,51 @@ public class MiddleClickPlusModule extends Module {
             lastActionAt = now;
             if (notifications.get()) info("Middle-click actions executed.");
         }
+    }
+
+
+    private void rememberEquippedArmor() {
+        ItemStack chest = mc.player.getInventory().getItem(38);
+        if (chest.is(Items.ELYTRA)) lastEquippedElytra = chest.copy();
+        else if (chest.is(ItemTags.CHEST_ARMOR)) lastEquippedChestplate = chest.copy();
+    }
+
+    private boolean swapElytra() {
+        if (mc.player == null || mc.gameMode == null) return false;
+        ItemStack worn = mc.player.getInventory().getItem(38);
+        ItemStack desired;
+        if (worn.is(Items.ELYTRA)) desired = lastEquippedChestplate;
+        else if (worn.is(ItemTags.CHEST_ARMOR) || worn.isEmpty()) desired = lastEquippedElytra;
+        else {
+            notifyWarning("You must be wearing an elytra or chestplate to use this action.");
+            return false;
+        }
+
+        if (desired.isEmpty()) {
+            notifyWarning("No previously equipped " + (worn.is(Items.ELYTRA) ? "chestplate" : "elytra") + " remembered.");
+            return false;
+        }
+
+        int inventorySlot = -1;
+        for (int i = 0; i < 36; i++) {
+            ItemStack candidate = mc.player.getInventory().getItem(i);
+            if (!candidate.isEmpty() && candidate.getItem() == desired.getItem()
+                && candidate.getComponents().equals(desired.getComponents())) {
+                inventorySlot = i;
+                break;
+            }
+        }
+        if (inventorySlot < 0) {
+            notifyWarning("The previously equipped item is no longer in your inventory.");
+            return false;
+        }
+
+        int menuSlot = inventorySlot < 9 ? inventorySlot + 36 : inventorySlot;
+        int containerId = mc.player.inventoryMenu.containerId;
+        mc.gameMode.handleInventoryMouseClick(containerId, 6, 0, ClickType.PICKUP, mc.player);
+        mc.gameMode.handleInventoryMouseClick(containerId, menuSlot, 0, ClickType.PICKUP, mc.player);
+        mc.gameMode.handleInventoryMouseClick(containerId, 6, 0, ClickType.PICKUP, mc.player);
+        return true;
     }
 
     private void sendChatAction(String text) {
@@ -261,13 +306,9 @@ public class MiddleClickPlusModule extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (!isUsing || mc.player == null) return;
+        if (mc.player == null) return;\n        rememberEquippedArmor();\n        if (!isUsing) return;
 
-        boolean pressed = true;
-        if (mc.player.getMainHandItem().getItem() instanceof BowItem) {
-            pressed = BowItem.getPowerForTime(mc.player.getTicksUsingItem()) < 1;
-        }
-        mc.options.keyUse.setDown(pressed);
+        mc.options.keyUse.setDown(true);
     }
 
     @EventHandler
@@ -306,7 +347,7 @@ public class MiddleClickPlusModule extends Module {
     private String replaceVariables(String input, Entity target) {
         String myCoords = String.format(Locale.ROOT, "%.2f, %.2f, %.2f",
             mc.player.getX(), mc.player.getY(), mc.player.getZ());
-        String dimension = mc.level.dimension().location().toString();
+        String dimension = mc.level.dimension().identifier().toString();
         String biome = biomeAt(target != null ? target.blockPosition() : mc.player.blockPosition());
 
         String entityName = target == null ? "" : target.getName().getString();
@@ -330,7 +371,7 @@ public class MiddleClickPlusModule extends Module {
             {"%x%", x}, {"%y%", y}, {"%z%", z}, {"%coords%", coords}, {"%blockpos%", blockPos},
             {"%dimension%", dimension}, {"%distance%", distance}, {"%myname%", mc.player.getName().getString()},
             {"%mycoords%", myCoords}, {"%myhealth%", myHealth}, {"%mydimension%", dimension},
-            {"%biome%", biome}, {"%time%", Long.toString(mc.level.getDayTime())}
+            {"%biome%", biome}, {"%time%", Long.toString(mc.level.getLevelData().getDayTime())}
         };
 
         String result = input;
@@ -344,7 +385,7 @@ public class MiddleClickPlusModule extends Module {
 
     private String biomeAt(BlockPos pos) {
         return mc.level.getBiome(pos).unwrapKey()
-            .map(key -> key.location().toString())
+            .map(key -> key.identifier().toString())
             .orElse("");
     }
 
