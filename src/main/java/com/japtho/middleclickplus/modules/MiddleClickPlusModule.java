@@ -178,14 +178,6 @@ public class MiddleClickPlusModule extends Module {
     private final Setting<Integer> delay7 = delaySetting(7, action7);
     private final Setting<Integer> delay8 = delaySetting(8, action8);
 
-    private final Setting<String> action1Target = swapToSetting(1, action1);
-    private final Setting<String> action2Target = swapToSetting(2, action2);
-    private final Setting<String> action3Target = swapToSetting(3, action3);
-    private final Setting<String> action4Target = swapToSetting(4, action4);
-    private final Setting<String> action5Target = swapToSetting(5, action5);
-    private final Setting<String> action6Target = swapToSetting(6, action6);
-    private final Setting<String> action7Target = swapToSetting(7, action7);
-    private final Setting<String> action8Target = swapToSetting(8, action8);
 
     private final Setting<Keybind> action1Bind = actionBind(1);
     private final Setting<Keybind> action2Bind = actionBind(2);
@@ -337,10 +329,6 @@ public class MiddleClickPlusModule extends Module {
                 case "elytraswap", "elytra" -> { if (swapElytra()) sequencePerformed = true; }
                 case "elytraequip" -> { if (equipArmor(true)) sequencePerformed = true; }
                 case "elytradequip" -> { if (equipArmor(false)) sequencePerformed = true; }
-                case "swapto" -> {
-                    String target = targetForSlot(nextActionIndex - 1);
-                    if (swapTo(target)) sequencePerformed = true;
-                }
                 case "addfriend" -> {
                     if (sequenceTarget instanceof Player player) {
                         toggleFriend(player); sequencePerformed = true;
@@ -380,7 +368,6 @@ public class MiddleClickPlusModule extends Module {
             case ElytraSwap -> "elytraswap";
             case ElytraEquip -> "elytraequip";
             case ElytraDequip -> "elytradequip";
-            case SwapTo -> "swapto";
             case AddFriend -> "addfriend";
             case Delay -> "delay";
             case Chat -> text == null ? "" : text;
@@ -394,15 +381,6 @@ public class MiddleClickPlusModule extends Module {
             .description("Delay duration for this slot, in milliseconds.")
             .defaultValue(500).min(0).sliderMax(10000)
             .visible(() -> action.get() == Action.Delay)
-            .build());
-    }
-
-    private Setting<String> swapToSetting(int slot, Setting<Action> action) {
-        return sgActions.add(new StringSetting.Builder()
-            .name("action-" + slot + "-swap-to")
-            .description("For SwapTo: enter a hotbar slot (1-9) or an item ID/name, e.g. minecraft:ender_pearl.")
-            .defaultValue("")
-            .visible(() -> action.get() == Action.SwapTo)
             .build());
     }
 
@@ -426,20 +404,6 @@ public class MiddleClickPlusModule extends Module {
             case 6 -> delay7.get();
             case 7 -> delay8.get();
             default -> 500;
-        };
-    }
-
-    private String targetForSlot(int slot) {
-        return switch (slot) {
-            case 0 -> action1Target.get();
-            case 1 -> action2Target.get();
-            case 2 -> action3Target.get();
-            case 3 -> action4Target.get();
-            case 4 -> action5Target.get();
-            case 5 -> action6Target.get();
-            case 6 -> action7Target.get();
-            case 7 -> action8Target.get();
-            default -> "";
         };
     }
 
@@ -470,52 +434,6 @@ public class MiddleClickPlusModule extends Module {
         heldActionStarted = false;
         sequenceRunning = true;
         processActionSequence();
-    }
-
-    private boolean swapTo(String target) {
-        if (mc.player == null || mc.gameMode == null || target == null || target.isBlank()) {
-            notifyWarning("SwapTo needs a slot number (1-9) or item ID/name.");
-            return false;
-        }
-        String value = target.trim();
-        if (value.matches("[1-9]")) {
-            int slot = Integer.parseInt(value) - 1;
-            ItemStack stack = mc.player.getInventory().getItem(slot);
-            if (isWeaponItem(stack)) {
-                notifyWarning("SwapTo is limited to non-weapon items.");
-                return false;
-            }
-            InvUtils.swap(slot, false);
-            return true;
-        }
-
-        String wanted = value.toLowerCase(Locale.ROOT);
-        if (!wanted.contains(":")) wanted = "minecraft:" + wanted.replace(' ', '_');
-        for (int i = 0; i < 36; i++) {
-            ItemStack stack = mc.player.getInventory().getItem(i);
-            if (stack.isEmpty() || isWeaponItem(stack)) continue;
-            String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-            if (!id.equals(wanted) && !path.equals(wanted.substring(wanted.indexOf(':') + 1))) continue;
-
-            if (i < 9) {
-                InvUtils.swap(i, false);
-            } else {
-                int selected = mc.player.getInventory().getSelectedSlot();
-                InvUtils.quickSwap().fromHotbar(selected).to(i);
-            }
-            return true;
-        }
-        notifyWarning("SwapTo could not find item: " + target);
-        return false;
-    }
-
-    private boolean isWeaponItem(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return false;
-        String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-        return path.endsWith("_sword") || path.endsWith("_axe")
-            || path.equals("bow") || path.equals("crossbow")
-            || path.equals("trident") || path.equals("mace");
     }
 
     private boolean equipArmor(boolean wantElytra) {
@@ -796,7 +714,6 @@ private void notifyWarning(String message, Object... args) {
         ElytraSwap,
         ElytraEquip,
         ElytraDequip,
-        SwapTo,
         AddFriend,
         Delay,
         Chat
