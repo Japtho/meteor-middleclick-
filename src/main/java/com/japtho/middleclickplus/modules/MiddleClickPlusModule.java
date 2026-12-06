@@ -1,72 +1,80 @@
 package com.japtho.middleclickplus.modules;
 
+import meteordevelopment.meteorclient.events.entity.player.FinishUsingItemEvent;
+import meteordevelopment.meteorclient.events.entity.player.StoppedUsingItemEvent;
 import meteordevelopment.meteorclient.events.meteor.MouseClickEvent;
+import meteordevelopment.meteorclient.events.packets.PacketEvent;
+import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
-import meteordevelopment.meteorclient.settings.EnumSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.settings.StringListSetting;
+import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.systems.friends.Friend;
 import meteordevelopment.meteorclient.systems.friends.Friends;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.misc.input.KeyAction;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
+import meteordevelopment.meteorclient.utils.player.FindItemResult;
+import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE;
 
 public class MiddleClickPlusModule extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
-    private final SettingGroup sgCommands = settings.createGroup("Commands");
-    private final SettingGroup sgMessages = settings.createGroup("Message presets");
-    private final SettingGroup sgFriends = settings.createGroup("Friends");
+    private final SettingGroup sgActions = settings.createGroup("Actions");
+    private final SettingGroup sgVariables = settings.createGroup("Variables");
 
-    private final Setting<List<String>> commands = sgCommands.add(new StringListSetting.Builder()
-        .name("commands")
-        .description("Commands or chat messages to run when you middle-click a player. Supports %player%, %name% and %uuid%.")
+    private final Setting<List<String>> actions = sgActions.add(new StringListSetting.Builder()
+        .name("actions")
+        .description("Actions to run on middle-click. Use a leading / for commands; otherwise text is sent as chat. Built-ins: pearl, xp, rocket, windcharge, bow, gap, egap, chorus, addfriend.")
         .defaultValue()
         .build()
     );
 
-    private final Setting<Boolean> sendMessagePreset = sgMessages.add(new BoolSetting.Builder()
-        .name("send-message-preset")
-        .description("Send one message from the message preset list when you middle-click a player.")
-        .defaultValue(false)
+    private final Setting<String> variableReference = sgVariables.add(new StringSetting.Builder()
+        .name("reference")
+        .description("Reference only. Editing this field does not add or remove variables.")
+        .defaultValue("%entity%, %mob%, %player%, %uuid%, %type%, %health%, %maxhealth%, %x%, %y%, %z%, %coords%, %blockpos%, %dimension%, %distance%, %myname%, %mycoords%, %myhealth%, %mydimension%, %biome%, %time%")
         .build()
     );
 
-    private final Setting<List<String>> messagePresets = sgMessages.add(new StringListSetting.Builder()
-        .name("message-presets")
-        .description("Messages to send. Supports %player%, %name% and %uuid%.")
-        .defaultValue("Hey %player%!")
-        .visible(sendMessagePreset::get)
+    private final Setting<Boolean> searchInventory = sgGeneral.add(new BoolSetting.Builder()
+        .name("search-inventory")
+        .description("Allow item actions to find items in your main inventory as well as your hotbar. Uses a quick swap for inventory items.")
+        .defaultValue(true)
         .build()
     );
 
-    private final Setting<Boolean> randomMessage = sgMessages.add(new BoolSetting.Builder()
-        .name("random-message")
-        .description("Choose a random message instead of cycling through the presets.")
-        .defaultValue(false)
-        .visible(sendMessagePreset::get)
+    private final Setting<Boolean> swapBack = sgGeneral.add(new BoolSetting.Builder()
+        .name("swap-back")
+        .description("Restore your previous hotbar slot after an item action finishes.")
+        .defaultValue(true)
         .build()
     );
 
-    private final Setting<Boolean> copyUsername = sgGeneral.add(new BoolSetting.Builder()
-        .name("copy-username")
-        .description("Copy the clicked player's username to your clipboard.")
-        .defaultValue(false)
-        .build()
-    );
-
-    private final Setting<Boolean> ignoreFriends = sgGeneral.add(new BoolSetting.Builder()
-        .name("ignore-friends")
-        .description("Do not run actions when the clicked player is already your friend.")
+    private final Setting<Boolean> disableInCreative = sgGeneral.add(new BoolSetting.Builder()
+        .name("disable-in-creative")
+        .description("Disable item actions in Creative mode. Chat actions still run.")
         .defaultValue(false)
         .build()
     );
@@ -78,17 +86,10 @@ public class MiddleClickPlusModule extends Module {
         .build()
     );
 
-    private final Setting<Boolean> disableInCreative = sgGeneral.add(new BoolSetting.Builder()
-        .name("disable-in-creative")
-        .description("Disable the module's actions in Creative mode.")
-        .defaultValue(false)
-        .build()
-    );
-
     private final Setting<Integer> cooldown = sgGeneral.add(new IntSetting.Builder()
         .name("cooldown")
-        .description("Minimum delay between successful clicks, in seconds.")
-        .defaultValue(1)
+        .description("Minimum delay between middle-clicks that run an action, in seconds.")
+        .defaultValue(0)
         .min(0)
         .sliderMax(10)
         .build()
@@ -96,118 +97,258 @@ public class MiddleClickPlusModule extends Module {
 
     private final Setting<Boolean> notifications = sgGeneral.add(new BoolSetting.Builder()
         .name("notifications")
-        .description("Show a confirmation when an action is performed.")
+        .description("Show feedback for successful and unavailable actions.")
         .defaultValue(true)
         .build()
     );
 
-    private final Setting<FriendAction> friendAction = sgFriends.add(new EnumSetting.Builder<FriendAction>()
-        .name("friend-action")
-        .description("Optionally add, remove or toggle the clicked player in Meteor's friend list.")
-        .defaultValue(FriendAction.None)
-        .build()
-    );
-
-    private int messageIndex;
+    private int selectedSlot;
+    private int itemSlot;
+    private boolean wasHeld;
+    private boolean isUsing;
+    private boolean actionInProgress;
     private long lastActionAt;
 
     public MiddleClickPlusModule() {
         super(com.japtho.middleclickplus.MiddleClickPlus.CATEGORY, "middle-click-plus",
-            "Run configurable commands and player actions when you middle-click a player.");
+            "Run configurable actions, commands and messages on middle-click.");
+    }
+
+    @Override
+    public void onDeactivate() {
+        stopUsing(false);
     }
 
     @EventHandler
     private void onMouseClick(MouseClickEvent event) {
         if (event.action != KeyAction.Press || event.button() != MOUSE_BUTTON_MIDDLE) return;
-        if (mc.player == null || mc.level == null || mc.screen != null) return;
-        if (!(mc.crosshairPickEntity instanceof Player target)) return;
-        if (disableInCreative.get() && mc.player.gameMode() == GameType.CREATIVE) return;
+        if (mc.player == null || mc.level == null || mc.screen != null || isUsing) return;
         if (onlyWhileSneaking.get() && !mc.options.keyShift.isDown()) return;
-
-        Friends friends = Friends.get();
-        if (ignoreFriends.get() && friends.isFriend(target)) return;
 
         long now = System.currentTimeMillis();
         if (cooldown.get() > 0 && now - lastActionAt < cooldown.get() * 1000L) return;
 
-        String playerName = target.getName().getString();
-        String uuid = target.getUUID().toString();
+        Entity target = mc.crosshairPickEntity;
         boolean performed = false;
+        boolean startedHeldAction = false;
 
-        if (copyUsername.get()) {
-            mc.keyboardHandler.setClipboard(playerName);
-            performed = true;
-        }
+        for (String rawAction : actions.get()) {
+            if (rawAction == null || rawAction.isBlank()) continue;
 
-        if (friendAction.get() != FriendAction.None) {
-            boolean isFriend = friends.isFriend(target);
-            switch (friendAction.get()) {
-                case Add -> {
-                    if (!isFriend) {
-                        friends.add(new Friend(target));
-                        performed = true;
-                    }
-                }
-                case Remove -> {
-                    if (isFriend) {
-                        friends.remove(friends.get(target));
-                        performed = true;
-                    }
-                }
-                case Toggle -> {
-                    if (isFriend) friends.remove(friends.get(target));
-                    else friends.add(new Friend(target));
-                    performed = true;
-                }
-            }
-        }
+            String action = replaceVariables(rawAction.trim(), target);
+            String key = action.toLowerCase(Locale.ROOT);
 
-        for (String template : commands.get()) {
-            if (template == null || template.isBlank()) continue;
-            String command = replacePlaceholders(template, playerName, uuid);
-            if (command.length() > 256) {
-                warning("Skipped a command because it exceeds 256 characters.");
+            if (key.startsWith("/")) {
+                sendChatAction(action);
+                performed = true;
                 continue;
             }
-            ChatUtils.sendPlayerMsg(command);
-            performed = true;
-        }
 
-        if (sendMessagePreset.get() && !messagePresets.get().isEmpty()) {
-            List<String> presets = messagePresets.get();
-            int index;
-            if (randomMessage.get()) {
-                index = ThreadLocalRandom.current().nextInt(presets.size());
-            } else {
-                index = Math.floorMod(messageIndex++, presets.size());
-            }
-
-            String message = replacePlaceholders(presets.get(index), playerName, uuid);
-            if (message.length() <= 256) {
-                ChatUtils.sendPlayerMsg(message);
-                performed = true;
-            } else {
-                warning("Skipped a message preset because it exceeds 256 characters.");
+            switch (key) {
+                case "pearl" -> {
+                    if (runItemAction(Items.ENDER_PEARL, true)) performed = true;
+                }
+                case "xp" -> {
+                    if (runItemAction(Items.EXPERIENCE_BOTTLE, true)) performed = true;
+                }
+                case "rocket" -> {
+                    if (runItemAction(Items.FIREWORK_ROCKET, true)) performed = true;
+                }
+                case "windcharge" -> {
+                    if (runItemAction(Items.WIND_CHARGE, true)) performed = true;
+                }
+                case "bow" -> {
+                    if (!startedHeldAction && runItemAction(Items.BOW, false)) {
+                        performed = true;
+                        startedHeldAction = true;
+                    }
+                }
+                case "gap" -> {
+                    if (!startedHeldAction && runItemAction(Items.GOLDEN_APPLE, false)) {
+                        performed = true;
+                        startedHeldAction = true;
+                    }
+                }
+                case "egap" -> {
+                    if (!startedHeldAction && runItemAction(Items.ENCHANTED_GOLDEN_APPLE, false)) {
+                        performed = true;
+                        startedHeldAction = true;
+                    }
+                }
+                case "chorus" -> {
+                    if (!startedHeldAction && runItemAction(Items.CHORUS_FRUIT, false)) {
+                        performed = true;
+                        startedHeldAction = true;
+                    }
+                }
+                case "addfriend" -> {
+                    if (target instanceof Player player) {
+                        toggleFriend(player);
+                        performed = true;
+                    } else {
+                        notifyWarning("addfriend requires a player target.");
+                    }
+                }
+                default -> {
+                    if (key.startsWith("pearl ") || key.startsWith("xp ") || key.startsWith("rocket ")
+                        || key.startsWith("windcharge ") || key.startsWith("bow ") || key.startsWith("gap ")
+                        || key.startsWith("egap ") || key.startsWith("chorus ") || key.startsWith("addfriend ")) {
+                        notifyWarning("Built-in actions do not accept arguments: " + rawAction);
+                    } else {
+                        sendChatAction(action);
+                        performed = true;
+                    }
+                }
             }
         }
 
         if (performed) {
             lastActionAt = now;
-            if (notifications.get()) info("Actions ran for %s.", playerName);
+            if (notifications.get()) info("Middle-click actions executed.");
         }
     }
 
-    private String replacePlaceholders(String input, String playerName, String uuid) {
-        return input
-            .replace("%player%", playerName)
-            .replace("%name%", playerName)
-            .replace("%uuid%", uuid);
+    private void sendChatAction(String text) {
+        if (text.length() > 256) {
+            notifyWarning("Skipped chat action because it exceeds 256 characters.");
+            return;
+        }
+
+        ChatUtils.sendPlayerMsg(text);
     }
 
-    public enum FriendAction {
-        None,
-        Add,
-        Remove,
-        Toggle
+    private void toggleFriend(Player player) {
+        Friends friends = Friends.get();
+        if (friends.isFriend(player)) {
+            friends.remove(friends.get(player));
+            if (notifications.get()) info("Removed %s from friends.", player.getName().getString());
+        } else {
+            friends.add(new Friend(player));
+            if (notifications.get()) info("Added %s to friends.", player.getName().getString());
+        }
+    }
+
+    private boolean runItemAction(Item item, boolean immediate) {
+        if (mc.player == null || mc.gameMode == null) return false;
+        if (disableInCreative.get() && mc.player.gameMode() == GameType.CREATIVE) return false;
+
+        FindItemResult result = InvUtils.find(item);
+        if (!result.found() || (!result.isHotbar() && !searchInventory.get())) {
+            notifyWarning("Unable to find " + item.toString() + (searchInventory.get() ? "." : " in your hotbar."));
+            return false;
+        }
+
+        selectedSlot = mc.player.getInventory().getSelectedSlot();
+        itemSlot = result.slot();
+        wasHeld = result.isMainHand();
+
+        if (!wasHeld) {
+            if (result.isHotbar()) InvUtils.swap(itemSlot, false);
+            else InvUtils.quickSwap().fromId(selectedSlot).to(itemSlot);
+        }
+
+        if (immediate) {
+            mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+            restoreSlot(false);
+        } else {
+            mc.options.keyUse.setDown(true);
+            isUsing = true;
+            actionInProgress = true;
+        }
+
+        return true;
+    }
+
+    @EventHandler
+    private void onTick(TickEvent.Pre event) {
+        if (!isUsing || mc.player == null) return;
+
+        boolean pressed = true;
+        if (mc.player.getMainHandItem().getItem() instanceof BowItem) {
+            pressed = BowItem.getPowerForTime(mc.player.getTicksUsingItem()) < 1;
+        }
+        mc.options.keyUse.setDown(pressed);
+    }
+
+    @EventHandler
+    private void onPacketSend(PacketEvent.Send event) {
+        if (event.packet instanceof ServerboundSetCarriedItemPacket) stopUsing(true);
+    }
+
+    @EventHandler
+    private void onStoppedUsingItem(StoppedUsingItemEvent event) {
+        stopUsing(false);
+    }
+
+    @EventHandler
+    private void onFinishUsingItem(FinishUsingItemEvent event) {
+        stopUsing(false);
+    }
+
+    private void stopUsing(boolean cancelled) {
+        if (!isUsing) return;
+        restoreSlot(cancelled);
+        if (mc.options != null) mc.options.keyUse.setDown(false);
+        isUsing = false;
+        actionInProgress = false;
+    }
+
+    private void restoreSlot(boolean cancelled) {
+        if (wasHeld) return;
+
+        if (itemSlot >= 9 && searchInventory.get()) {
+            InvUtils.quickSwap().fromId(selectedSlot).to(itemSlot);
+        } else if (swapBack.get() && !cancelled) {
+            InvUtils.swapBack();
+        }
+    }
+
+    private String replaceVariables(String input, Entity target) {
+        String myCoords = String.format(Locale.ROOT, "%.2f, %.2f, %.2f",
+            mc.player.getX(), mc.player.getY(), mc.player.getZ());
+        String dimension = mc.level.dimension().location().toString();
+        String biome = biomeAt(target != null ? target.blockPosition() : mc.player.blockPosition());
+
+        String entityName = target == null ? "" : target.getName().getString();
+        String playerName = target instanceof Player player ? player.getName().getString() : "";
+        String mobName = target != null && !(target instanceof Player) ? entityName : "";
+        String uuid = target == null ? "" : target.getUUID().toString();
+        String type = target == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
+        String health = target instanceof LivingEntity living ? Float.toString(living.getHealth()) : "";
+        String maxHealth = target instanceof LivingEntity living ? Float.toString(living.getMaxHealth()) : "";
+        String x = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.getX());
+        String y = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.getY());
+        String z = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.getZ());
+        String coords = target == null ? "" : x + ", " + y + ", " + z;
+        String blockPos = target == null ? "" : target.blockPosition().toString();
+        String distance = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.distanceTo(mc.player));
+        String myHealth = Float.toString(mc.player.getHealth());
+
+        String[][] variables = {
+            {"%entity%", entityName}, {"%mob%", mobName}, {"%player%", playerName},
+            {"%uuid%", uuid}, {"%type%", type}, {"%health%", health}, {"%maxhealth%", maxHealth},
+            {"%x%", x}, {"%y%", y}, {"%z%", z}, {"%coords%", coords}, {"%blockpos%", blockPos},
+            {"%dimension%", dimension}, {"%distance%", distance}, {"%myname%", mc.player.getName().getString()},
+            {"%mycoords%", myCoords}, {"%myhealth%", myHealth}, {"%mydimension%", dimension},
+            {"%biome%", biome}, {"%time%", Long.toString(mc.level.getDayTime())}
+        };
+
+        String result = input;
+        for (String[] variable : variables) {
+            Pattern pattern = Pattern.compile(Pattern.quote(variable[0]), Pattern.CASE_INSENSITIVE);
+            Matcher matcher = pattern.matcher(result);
+            result = matcher.replaceAll(Matcher.quoteReplacement(variable[1]));
+        }
+        return result;
+    }
+
+    private String biomeAt(BlockPos pos) {
+        return mc.level.getBiome(pos).unwrapKey()
+            .map(key -> key.location().toString())
+            .orElse("");
+    }
+
+    private void notifyWarning(String message) {
+        if (notifications.get()) warning("%s", message);
     }
 }
