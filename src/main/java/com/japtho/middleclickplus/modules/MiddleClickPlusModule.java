@@ -28,7 +28,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -228,6 +228,7 @@ public class MiddleClickPlusModule extends Module {
 
     private int selectedSlot;
     private int itemSlot;
+    private int restorePendingTicks;
     private boolean wasHeld;
     private boolean isUsing;
     private boolean actionInProgress;
@@ -396,9 +397,9 @@ public class MiddleClickPlusModule extends Module {
         // hotbar indices 0-8 map to menu slots 36-44.
         int sourceMenuSlot = inventorySlot < 9 ? 36 + inventorySlot : inventorySlot;
         int syncId = mc.player.inventoryMenu.containerId;
-        mc.gameMode.handleInventoryMouseClick(syncId, sourceMenuSlot, 0, ClickType.PICKUP, mc.player);
-        mc.gameMode.handleInventoryMouseClick(syncId, 6, 0, ClickType.PICKUP, mc.player);
-        mc.gameMode.handleInventoryMouseClick(syncId, sourceMenuSlot, 0, ClickType.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, sourceMenuSlot, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, 6, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, sourceMenuSlot, 0, ContainerInput.PICKUP, mc.player);
         return true;
     }
 
