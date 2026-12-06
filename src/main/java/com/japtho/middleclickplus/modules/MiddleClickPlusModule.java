@@ -329,6 +329,7 @@ public class MiddleClickPlusModule extends Module {
                 case "elytraswap", "elytra" -> { if (swapElytra()) sequencePerformed = true; }
                 case "elytraequip" -> { if (equipArmor(true)) sequencePerformed = true; }
                 case "elytradequip" -> { if (equipArmor(false)) sequencePerformed = true; }
+                case "elytraactivate" -> { if (activateElytra()) sequencePerformed = true; }
                 case "addfriend" -> {
                     if (sequenceTarget instanceof Player player) {
                         toggleFriend(player); sequencePerformed = true;
@@ -368,6 +369,7 @@ public class MiddleClickPlusModule extends Module {
             case ElytraSwap -> "elytraswap";
             case ElytraEquip -> "elytraequip";
             case ElytraDequip -> "elytradequip";
+            case ElytraActivate -> "elytraactivate";
             case AddFriend -> "addfriend";
             case Delay -> "delay";
             case Chat -> text == null ? "" : text;
@@ -434,6 +436,19 @@ public class MiddleClickPlusModule extends Module {
         heldActionStarted = false;
         sequenceRunning = true;
         processActionSequence();
+    }
+
+    private boolean activateElytra() {
+        if (mc.player == null || mc.gameMode == null) return false;
+        if (mc.player.isFallFlying()) return false;
+        if (!mc.player.getInventory().getItem(38).is(Items.ELYTRA)) {
+            notifyWarning("You must be wearing an elytra to activate it.");
+            return false;
+        }
+
+        // Uses the normal client fall-flying request; the server still validates eligibility.
+        mc.player.startFallFlying();
+        return true;
     }
 
     private boolean equipArmor(boolean wantElytra) {
@@ -714,6 +729,7 @@ private void notifyWarning(String message, Object... args) {
         ElytraSwap,
         ElytraEquip,
         ElytraDequip,
+        ElytraActivate,
         AddFriend,
         Delay,
         Chat
