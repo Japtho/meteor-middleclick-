@@ -7,7 +7,7 @@ import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 
 public class MiddleClickPlus extends MeteorAddon {
-    public static final Category CATEGORY = new Category("MiddleClick+");
+    public static final Category CATEGORY = new Category("Meteor Macro");
 
     @Override
     public void onInitialize() {
