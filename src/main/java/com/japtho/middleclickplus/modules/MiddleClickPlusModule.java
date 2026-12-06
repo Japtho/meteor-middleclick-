@@ -498,7 +498,7 @@ public class MiddleClickPlusModule extends Module {
                 InvUtils.swap(i, false);
             } else {
                 int selected = mc.player.getInventory().getSelectedSlot();
-                InvUtils.quickSwap().fromId(selected).to(i);
+                InvUtils.quickSwap().fromHotbar(selected).to(i);
             }
             return true;
         }
@@ -656,7 +656,7 @@ public class MiddleClickPlusModule extends Module {
 
         if (!wasHeld) {
             if (result.isHotbar()) InvUtils.swap(itemSlot, swapBack.get());
-            else InvUtils.quickSwap().fromId(selectedSlot).to(itemSlot);
+            else InvUtils.quickSwap().fromHotbar(selectedSlot).to(itemSlot);
         }
 
         return true;
@@ -713,7 +713,7 @@ public class MiddleClickPlusModule extends Module {
         if (wasHeld) return;
 
         if (itemSlot >= 9 && searchInventory.get()) {
-            InvUtils.quickSwap().fromId(selectedSlot).to(itemSlot);
+            InvUtils.quickSwap().fromHotbar(selectedSlot).to(itemSlot);
         } else if (swapBack.get() && !cancelled) {
             InvUtils.swapBack();
         }
