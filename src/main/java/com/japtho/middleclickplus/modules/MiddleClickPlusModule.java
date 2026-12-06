@@ -56,10 +56,123 @@ public class MiddleClickPlusModule extends Module {
     private final SettingGroup sgCombat = settings.createGroup("Combat");
     private final SettingGroup sgVariables = settings.createGroup("Variables");
 
-    private final Setting<List<String>> actions = sgActions.add(new StringListSetting.Builder()
-        .name("actions")
-        .description("Actions to run on middle-click. Use a leading / for commands; otherwise text is sent as chat. Built-ins: pearl, xp, rocket, windcharge, gap, egap, chorus, elytra, addfriend, attack, bow, crossbow, combo.")
-        .defaultValue()
+    private final Setting<Action> action1 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-1")
+        .description("Action to execute in slot 1. Select None to leave this slot unused.")
+        .defaultValue(Action.Pearl)
+        .build()
+    );
+
+    private final Setting<String> action1Text = sgActions.add(new StringSetting.Builder()
+        .name("action-1-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action1.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action2 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-2")
+        .description("Action to execute in slot 2. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action2Text = sgActions.add(new StringSetting.Builder()
+        .name("action-2-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action2.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action3 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-3")
+        .description("Action to execute in slot 3. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action3Text = sgActions.add(new StringSetting.Builder()
+        .name("action-3-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action3.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action4 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-4")
+        .description("Action to execute in slot 4. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action4Text = sgActions.add(new StringSetting.Builder()
+        .name("action-4-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action4.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action5 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-5")
+        .description("Action to execute in slot 5. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action5Text = sgActions.add(new StringSetting.Builder()
+        .name("action-5-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action5.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action6 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-6")
+        .description("Action to execute in slot 6. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action6Text = sgActions.add(new StringSetting.Builder()
+        .name("action-6-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action6.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action7 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-7")
+        .description("Action to execute in slot 7. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action7Text = sgActions.add(new StringSetting.Builder()
+        .name("action-7-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action7.get() == Action.Chat)
+        .build()
+    );
+
+    private final Setting<Action> action8 = sgActions.add(new EnumSetting.Builder<Action>()
+        .name("action-8")
+        .description("Action to execute in slot 8. Select None to leave this slot unused.")
+        .defaultValue(Action.None)
+        .build()
+    );
+
+    private final Setting<String> action8Text = sgActions.add(new StringSetting.Builder()
+        .name("action-8-chat-text")
+        .description("Text or command for this Chat action. Start with / to send a command. Supports variables.")
+        .defaultValue("")
+        .visible(() -> action8.get() == Action.Chat)
         .build()
     );
 
@@ -278,7 +391,7 @@ public class MiddleClickPlusModule extends Module {
         boolean performed = false;
         boolean startedHeldAction = false;
 
-        for (String rawAction : actions.get()) {
+        for (String rawAction : configuredActions()) {
             if (rawAction == null || rawAction.isBlank()) continue;
 
             String action = replaceVariables(rawAction.trim(), target);
@@ -321,7 +434,7 @@ public class MiddleClickPlusModule extends Module {
                         startedHeldAction = true;
                     }
                 }
-                case "elytra" -> {
+                case "elytraswap", "elytra" -> {
                     if (swapElytra()) performed = true;
                 }
                 case "addfriend" -> {
@@ -375,6 +488,39 @@ public class MiddleClickPlusModule extends Module {
             lastActionAt = now;
             if (notifications.get()) info("Middle-click actions executed.");
         }
+    }
+
+    private List<String> configuredActions() {
+        return List.of(
+            actionValue(action1.get(), action1Text.get()),
+            actionValue(action2.get(), action2Text.get()),
+            actionValue(action3.get(), action3Text.get()),
+            actionValue(action4.get(), action4Text.get()),
+            actionValue(action5.get(), action5Text.get()),
+            actionValue(action6.get(), action6Text.get()),
+            actionValue(action7.get(), action7Text.get()),
+            actionValue(action8.get(), action8Text.get())
+        );
+    }
+
+    private String actionValue(Action action, String text) {
+        return switch (action) {
+            case None -> "";
+            case Pearl -> "pearl";
+            case XP -> "xp";
+            case Rocket -> "rocket";
+            case WindCharge -> "windcharge";
+            case GoldenApple -> "gap";
+            case EnchantedGoldenApple -> "egap";
+            case ChorusFruit -> "chorus";
+            case ElytraSwap -> "elytraswap";
+            case AddFriend -> "addfriend";
+            case Attack -> "attack";
+            case Bow -> "bow";
+            case Crossbow -> "crossbow";
+            case Combo -> "combo";
+            case Chat -> text == null ? "" : text;
+        };
     }
 
     private void rememberEquippedArmor() {
@@ -1011,6 +1157,24 @@ private void notifyWarning(String message, Object... args) {
 
     private enum CombatMode {
         NONE, MELEE, BOW, CROSSBOW
+    }
+
+    public enum Action {
+        None,
+        Pearl,
+        XP,
+        Rocket,
+        WindCharge,
+        GoldenApple,
+        EnchantedGoldenApple,
+        ChorusFruit,
+        ElytraSwap,
+        AddFriend,
+        Attack,
+        Bow,
+        Crossbow,
+        Combo,
+        Chat
     }
 
     public enum SortMode {
