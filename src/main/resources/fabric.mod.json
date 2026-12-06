@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "middleclickplus",
+  "id": "meteor-macro",
   "version": "${version}",
-  "name": "MiddleClick+",
-  "description": "Configurable actions when middle-clicking players.",
+  "name": "Meteor Macro",
+  "description": "Configurable Minecraft actions, commands and messages using keybinds or middle-click.",
   "authors": ["Japtho"],
   "environment": "client",
   "entrypoints": {
