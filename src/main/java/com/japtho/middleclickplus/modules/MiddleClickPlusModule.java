@@ -6,12 +6,10 @@ import meteordevelopment.meteorclient.events.meteor.MouseClickEvent;
 import meteordevelopment.meteorclient.events.packets.PacketEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
-import meteordevelopment.meteorclient.settings.DoubleSetting;
 import meteordevelopment.meteorclient.settings.EnumSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
-import meteordevelopment.meteorclient.settings.StringListSetting;
 import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.systems.friends.Friend;
 import meteordevelopment.meteorclient.systems.friends.Friends;
@@ -22,7 +20,6 @@ import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.world.InteractionHand;
@@ -35,7 +32,6 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 import java.util.Locale;
@@ -45,15 +41,8 @@ import java.util.regex.Pattern;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE;
 
 public class MiddleClickPlusModule extends Module {
-    private static final List<Item> WEAPON_PRIORITY = List.of(
-        Items.MACE, Items.NETHERITE_SWORD, Items.NETHERITE_AXE, Items.TRIDENT,
-        Items.DIAMOND_SWORD, Items.DIAMOND_AXE, Items.IRON_SWORD, Items.IRON_AXE,
-        Items.STONE_SWORD, Items.STONE_AXE, Items.GOLDEN_SWORD, Items.GOLDEN_AXE,
-        Items.WOODEN_SWORD, Items.WOODEN_AXE);
-
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
     private final SettingGroup sgActions = settings.createGroup("Actions");
-    private final SettingGroup sgCombat = settings.createGroup("Combat");
     private final SettingGroup sgVariables = settings.createGroup("Variables");
 
     private final Setting<Action> action1 = sgActions.add(new EnumSetting.Builder<Action>()
@@ -176,109 +165,13 @@ public class MiddleClickPlusModule extends Module {
         .build()
     );
 
-    private final Setting<Boolean> targetPlayers = sgCombat.add(new BoolSetting.Builder()
-        .name("target-players")
-        .description("Include players when picking an automatic target.")
-        .defaultValue(true)
-        .build()
-    );
-
-    private final Setting<Boolean> targetMobs = sgCombat.add(new BoolSetting.Builder()
-        .name("target-mobs")
-        .description("Include mobs when picking an automatic target.")
-        .defaultValue(true)
-        .build()
-    );
-
-    private final Setting<Boolean> ignoreFriends = sgCombat.add(new BoolSetting.Builder()
-        .name("ignore-friends")
-        .description("Skip players on your friends list.")
-        .defaultValue(true)
-        .build()
-    );
-
-    private final Setting<Double> meleeRange = sgCombat.add(new DoubleSetting.Builder()
-        .name("melee-range")
-        .description("Maximum distance for automatic melee attacks.")
-        .defaultValue(3)
-        .min(1)
-        .sliderMax(6)
-        .build()
-    );
-
-    private final Setting<Double> projectileRange = sgCombat.add(new DoubleSetting.Builder()
-        .name("projectile-range")
-        .description("Maximum distance for automatic bow and crossbow shots.")
-        .defaultValue(20)
-        .min(3)
-        .sliderMax(60)
-        .build()
-    );
-
-    private final Setting<SortMode> sortMode = sgCombat.add(new EnumSetting.Builder<SortMode>()
-        .name("sort-mode")
-        .description("How to choose between multiple valid targets.")
-        .defaultValue(SortMode.Closest)
-        .build()
-    );
-
-    private final Setting<Integer> attackTime = sgCombat.add(new IntSetting.Builder()
-        .name("attack-time")
-        .description("Ticks to keep attacking one target. 0 keeps going until it dies or leaves range.")
-        .defaultValue(20)
-        .min(0)
-        .sliderMax(100)
-        .build()
-    );
-
-    private final Setting<WeaponMode> weaponMode = sgCombat.add(new EnumSetting.Builder<WeaponMode>()
-        .name("weapon-mode")
-        .description("How the attack action picks a weapon. Auto uses the built-in priority list, Weapon uses the whitelist, Slot uses one fixed hotbar slot.")
-        .defaultValue(WeaponMode.Auto)
-        .build()
-    );
-
-    private final Setting<List<String>> weaponWhitelist = sgCombat.add(new StringListSetting.Builder()
-        .name("weapon-whitelist")
-        .description("Weapons to use in Weapon mode, in preference order. Accepts ids (minecraft:diamond_sword) or display names. Searches your whole inventory.")
-        .defaultValue()
-        .visible(() -> weaponMode.get() == WeaponMode.Weapon)
-        .build()
-    );
-
-    private final Setting<Integer> weaponSlot = sgCombat.add(new IntSetting.Builder()
-        .name("weapon-slot")
-        .description("Hotbar slot (1-9) used in Slot mode. Does nothing if that slot is empty.")
-        .defaultValue(1)
-        .min(1)
-        .sliderRange(1, 9)
-        .visible(() -> weaponMode.get() == WeaponMode.Slot)
-        .build()
-    );
-
-    private final Setting<Boolean> switchWeapon = sgCombat.add(new BoolSetting.Builder()
-        .name("switch-weapon")
-        .description("Auto mode only. Equip the best weapon in your inventory instead of requiring one in hand.")
-        .defaultValue(true)
-        .visible(() -> weaponMode.get() == WeaponMode.Auto)
-        .build()
-    );
-
-    private final Setting<Integer> bowCharge = sgCombat.add(new IntSetting.Builder()
-        .name("bow-charge-ticks")
-        .description("Ticks to hold the bow before releasing. 20 is a full draw.")
-        .defaultValue(20)
-        .min(3)
-        .sliderMax(20)
-        .build()
-    );
-
-    private final Setting<Integer> crossbowTimeout = sgCombat.add(new IntSetting.Builder()
-        .name("crossbow-timeout")
-        .description("Ticks to wait for a crossbow to finish loading before giving up.")
-        .defaultValue(60)
-        .min(20)
-        .sliderMax(200)
+    private final Setting<Integer> delayMs = sgActions.add(new IntSetting.Builder()
+        .name("delay-ms").description("Duration of each Delay action, in milliseconds.")
+        .defaultValue(500).min(0).sliderMax(10000)
+        .visible(() -> action1.get() == Action.Delay || action2.get() == Action.Delay
+            || action3.get() == Action.Delay || action4.get() == Action.Delay
+            || action5.get() == Action.Delay || action6.get() == Action.Delay
+            || action7.get() == Action.Delay || action8.get() == Action.Delay)
         .build()
     );
 
@@ -338,20 +231,16 @@ public class MiddleClickPlusModule extends Module {
     private boolean wasHeld;
     private boolean isUsing;
     private boolean actionInProgress;
+    private List<String> queuedActions = List.of();
+    private int nextActionIndex;
+    private Entity sequenceTarget;
+    private long delayUntil;
+    private boolean sequenceRunning;
+    private boolean sequencePerformed;
+    private boolean heldActionStarted;
     private long lastActionAt;
     private ItemStack lastEquippedElytra = ItemStack.EMPTY;
     private ItemStack lastEquippedChestplate = ItemStack.EMPTY;
-
-    private CombatMode combatMode = CombatMode.NONE;
-    private Entity combatTarget;
-    private int combatTicks;
-    private int chargeTicks;
-    private int crossbowStage;
-    private int fireTicks;
-    private int weaponWaitTicks;
-    private int weaponReadyTicks;
-    private int restorePendingTicks;
-    private boolean combo;
 
     public MiddleClickPlusModule() {
         super(com.japtho.middleclickplus.MiddleClickPlus.CATEGORY, "middle-click-plus",
@@ -360,118 +249,88 @@ public class MiddleClickPlusModule extends Module {
 
     @Override
     public void onDeactivate() {
-        endCombat();
+        sequenceRunning = false;
+        queuedActions = List.of();
+        delayUntil = 0;
         stopUsing(false);
     }
 
     @EventHandler
     private void onMouseClick(MouseClickEvent event) {
         if (event.action != KeyAction.Press || event.button() != MOUSE_BUTTON_MIDDLE) return;
-        if (mc.player == null || mc.level == null || mc.screen != null || isUsing) return;
-        if (combatMode != CombatMode.NONE) return;
+        if (mc.player == null || mc.level == null || mc.screen != null || isUsing || sequenceRunning) return;
         if (onlyWhileSneaking.get() && !mc.options.keyShift.isDown()) return;
-
         long now = System.currentTimeMillis();
         if (cooldown.get() > 0 && now - lastActionAt < cooldown.get() * 1000L) return;
+        queuedActions = configuredActions();
+        nextActionIndex = 0;
+        sequenceTarget = mc.crosshairPickEntity;
+        delayUntil = 0;
+        sequencePerformed = false;
+        heldActionStarted = false;
+        sequenceRunning = true;
+        processActionSequence();
+    }
 
-        Entity target = mc.crosshairPickEntity;
-        boolean performed = false;
-        boolean startedHeldAction = false;
-
-        for (String rawAction : configuredActions()) {
+    private void processActionSequence() {
+        if (!sequenceRunning || isUsing || mc.player == null || mc.level == null) return;
+        while (nextActionIndex < queuedActions.size()) {
+            String rawAction = queuedActions.get(nextActionIndex++);
             if (rawAction == null || rawAction.isBlank()) continue;
-
-            String action = replaceVariables(rawAction.trim(), target);
+            String action = replaceVariables(rawAction.trim(), sequenceTarget);
             String key = action.toLowerCase(Locale.ROOT);
-
-            if (key.startsWith("/")) {
-                sendChatAction(action);
-                performed = true;
+            if (key.equals("delay")) {
+                if (delayMs.get() > 0) {
+                    delayUntil = System.currentTimeMillis() + delayMs.get();
+                    return;
+                }
                 continue;
             }
-
+            if (key.startsWith("/")) {
+                sendChatAction(action);
+                sequencePerformed = true;
+                continue;
+            }
             switch (key) {
-                case "pearl" -> {
-                    if (runItemAction(Items.ENDER_PEARL, true)) performed = true;
-                }
-                case "xp" -> {
-                    if (runItemAction(Items.EXPERIENCE_BOTTLE, true)) performed = true;
-                }
-                case "rocket" -> {
-                    if (runItemAction(Items.FIREWORK_ROCKET, true)) performed = true;
-                }
-                case "windcharge" -> {
-                    if (runItemAction(Items.WIND_CHARGE, true)) performed = true;
-                }
+                case "pearl" -> { if (runItemAction(Items.ENDER_PEARL, true)) sequencePerformed = true; }
+                case "xp" -> { if (runItemAction(Items.EXPERIENCE_BOTTLE, true)) sequencePerformed = true; }
+                case "rocket" -> { if (runItemAction(Items.FIREWORK_ROCKET, true)) sequencePerformed = true; }
+                case "windcharge" -> { if (runItemAction(Items.WIND_CHARGE, true)) sequencePerformed = true; }
                 case "gap" -> {
-                    if (!startedHeldAction && runItemAction(Items.GOLDEN_APPLE, false)) {
-                        performed = true;
-                        startedHeldAction = true;
+                    if (!heldActionStarted && runItemAction(Items.GOLDEN_APPLE, false)) {
+                        sequencePerformed = true; heldActionStarted = true;
                     }
                 }
                 case "egap" -> {
-                    if (!startedHeldAction && runItemAction(Items.ENCHANTED_GOLDEN_APPLE, false)) {
-                        performed = true;
-                        startedHeldAction = true;
+                    if (!heldActionStarted && runItemAction(Items.ENCHANTED_GOLDEN_APPLE, false)) {
+                        sequencePerformed = true; heldActionStarted = true;
                     }
                 }
                 case "chorus" -> {
-                    if (!startedHeldAction && runItemAction(Items.CHORUS_FRUIT, false)) {
-                        performed = true;
-                        startedHeldAction = true;
+                    if (!heldActionStarted && runItemAction(Items.CHORUS_FRUIT, false)) {
+                        sequencePerformed = true; heldActionStarted = true;
                     }
                 }
-                case "elytraswap", "elytra" -> {
-                    if (swapElytra()) performed = true;
-                }
+                case "elytraswap", "elytra" -> { if (swapElytra()) sequencePerformed = true; }
                 case "addfriend" -> {
-                    if (target instanceof Player player) {
-                        toggleFriend(player);
-                        performed = true;
-                    } else {
-                        notifyWarning("addfriend requires a player target.");
-                    }
-                }
-                case "attack" -> {
-                    if (startCombat(target, CombatMode.MELEE)) {
-                        performed = true;
-                        startedHeldAction = true;
-                    }
-                }
-                case "bow" -> {
-                    if (startCombat(target, CombatMode.BOW)) {
-                        performed = true;
-                        startedHeldAction = true;
-                    }
-                }
-                case "crossbow" -> {
-                    if (startCombat(target, CombatMode.CROSSBOW)) {
-                        performed = true;
-                        startedHeldAction = true;
-                    }
-                }
-                case "combo" -> {
-                    if (startCombo(target)) {
-                        performed = true;
-                        startedHeldAction = true;
-                    }
+                    if (sequenceTarget instanceof Player player) {
+                        toggleFriend(player); sequencePerformed = true;
+                    } else notifyWarning("addfriend requires a player target.");
                 }
                 default -> {
                     if (key.startsWith("pearl ") || key.startsWith("xp ") || key.startsWith("rocket ")
                         || key.startsWith("windcharge ") || key.startsWith("gap ")
-                        || key.startsWith("egap ") || key.startsWith("chorus ") || key.startsWith("addfriend ")
-                        || key.startsWith("attack ") || key.startsWith("bow ") || key.startsWith("crossbow ")
-                        || key.startsWith("combo ")) {
+                        || key.startsWith("egap ") || key.startsWith("chorus ") || key.startsWith("addfriend "))
                         notifyWarning("Built-in actions do not accept arguments: " + rawAction);
-                    } else {
-                        sendChatAction(action);
-                        performed = true;
-                    }
+                    else { sendChatAction(action); sequencePerformed = true; }
                 }
             }
+            if (isUsing) return;
         }
-
-        if (performed) lastActionAt = now;
+        sequenceRunning = false;
+        queuedActions = List.of();
+        delayUntil = 0;
+        if (sequencePerformed) lastActionAt = System.currentTimeMillis();
     }
 
     private List<String> configuredActions() {
@@ -499,10 +358,7 @@ public class MiddleClickPlusModule extends Module {
             case ChorusFruit -> "chorus";
             case ElytraSwap -> "elytraswap";
             case AddFriend -> "addfriend";
-            case Attack -> "attack";
-            case Bow -> "bow";
-            case Crossbow -> "crossbow";
-            case Combo -> "combo";
+            case Delay -> "delay";
             case Chat -> text == null ? "" : text;
         };
     }
@@ -642,461 +498,43 @@ public class MiddleClickPlusModule extends Module {
         return true;
     }
 
-    // --- combat ---------------------------------------------------------
-
-    private boolean startCombat(Entity target, CombatMode mode) {
-        if (mc.player == null || mc.gameMode == null || mc.level == null) return false;
-        if (disableInCreative.get() && mc.player.gameMode() == GameType.CREATIVE) return false;
-
-        double range = mode == CombatMode.MELEE ? meleeRange.get() : projectileRange.get();
-        Entity resolved = target != null && isValidTarget(target, range) ? target : findTarget(range);
-        if (resolved == null) {
-            notifyWarning("No valid target in range.");
-            return false;
-        }
-
-        if (mode == CombatMode.MELEE) {
-            if (!ensureWeapon()) return false;
-            combatTarget = resolved;
-            combatMode = mode;
-            combatTicks = 0;
-            weaponWaitTicks = 0;
-            weaponReadyTicks = 0;
-            return true;
-        }
-
-        if (!hasAmmo(mode)) {
-            notifyWarning("No ammunition found.");
-            return false;
-        }
-
-        Item weapon = mode == CombatMode.BOW ? Items.BOW : Items.CROSSBOW;
-        if (!equip(weapon)) return false;
-
-        combatTarget = resolved;
-        combatMode = mode;
-        combatTicks = 0;
-        chargeTicks = 0;
-        crossbowStage = 0;
-        fireTicks = 0;
-        mc.options.keyUse.setDown(true);
-        isUsing = true;
-        return true;
-    }
-
-    private boolean startCombo(Entity target) {
-        Entity resolved = target != null && isValidTarget(target, projectileRange.get())
-            ? target : findTarget(projectileRange.get());
-        if (resolved == null) {
-            notifyWarning("No valid target in range.");
-            return false;
-        }
-
-        boolean rangedAllowed = switch (weaponMode.get()) {
-            case Auto -> true;
-            case Weapon -> whitelistContains(Items.BOW) || whitelistContains(Items.CROSSBOW);
-            case Slot -> false;
-        };
-
-        if (rangedAllowed && resolved.distanceTo(mc.player) > meleeRange.get()) {
-            if (InvUtils.find(Items.BOW).found() && hasAmmo(CombatMode.BOW) && startCombat(resolved, CombatMode.BOW)) {
-                combo = true;
-                return true;
-            }
-            if (InvUtils.find(Items.CROSSBOW).found() && hasAmmo(CombatMode.CROSSBOW) && startCombat(resolved, CombatMode.CROSSBOW)) {
-                combo = true;
-                return true;
-            }
-        }
-
-        if (!startCombat(resolved, CombatMode.MELEE)) return false;
-        combo = true;
-        return true;
-    }
-
-    private void endCombat() {
-        if (combatMode == CombatMode.NONE) return;
-
-        CombatMode previous = combatMode;
-        Entity previousTarget = combatTarget;
-        boolean chain = combo && previous != CombatMode.MELEE && previousTarget != null
-            && isValidTarget(previousTarget, meleeRange.get());
-
-        combatMode = CombatMode.NONE;
-        combatTarget = null;
-        crossbowStage = 0;
-        fireTicks = 0;
-        chargeTicks = 0;
-
-        if (mc.options != null) mc.options.keyUse.setDown(false);
-        if (mc.player != null && mc.player.isUsingItem() && mc.gameMode != null) {
-            mc.gameMode.releaseUsingItem(mc.player);
-        }
-
-        isUsing = false;
-        actionInProgress = false;
-        if (mc.player != null) restoreSlot(false);
-
-        if (chain) {
-            combo = true;
-            if (!startCombat(previousTarget, CombatMode.MELEE)) combo = false;
-        } else {
-            combo = false;
-        }
-    }
-
-    private void tickCombat() {
-        if (mc.player == null || mc.gameMode == null) {
-            endCombat();
-            return;
-        }
-
-        combatTicks++;
-
-        switch (combatMode) {
-            case MELEE -> tickMelee();
-            case BOW -> tickBow();
-            case CROSSBOW -> tickCrossbow();
-            default -> endCombat();
-        }
-    }
-
-    private void tickMelee() {
-        if (!isValidTarget(combatTarget, meleeRange.get())) {
-            endCombat();
-            return;
-        }
-        if (attackTime.get() > 0 && combatTicks > attackTime.get()) {
-            endCombat();
-            return;
-        }
-
-        if (!isWeapon(mc.player.getMainHandItem())) {
-            ensureWeapon();
-            weaponReadyTicks = 0;
-            if (++weaponWaitTicks > 12) {
-                notifyWarning("Weapon did not reach your hand in time.");
-                endCombat();
-            }
-            return;
-        }
-
-        if (++weaponReadyTicks < 2) return;
-        if (mc.player.getAttackStrengthScale(0.5f) < 1.0f) return;
-        mc.gameMode.attack(mc.player, combatTarget);
-        mc.player.swing(InteractionHand.MAIN_HAND);
-    }
-
-    private void tickBow() {
-        if (!isValidTarget(combatTarget, projectileRange.get())) {
-            endCombat();
-            return;
-        }
-        if (mc.player.getMainHandItem().getItem() != Items.BOW) {
-            endCombat();
-            return;
-        }
-
-        if (mc.player.isUsingItem()) {
-            chargeTicks++;
-            if (chargeTicks >= bowCharge.get()) {
-                mc.gameMode.releaseUsingItem(mc.player);
-                mc.options.keyUse.setDown(false);
-            }
-            return;
-        }
-
-        if (chargeTicks > 0) {
-            endCombat();
-            return;
-        }
-        if (combatTicks > 10) {
-            notifyWarning("Bow failed to draw.");
-            endCombat();
-        }
-    }
-
-    private void tickCrossbow() {
-        if (!isValidTarget(combatTarget, projectileRange.get())) {
-            endCombat();
-            return;
-        }
-
-        ItemStack held = mc.player.getMainHandItem();
-        if (held.getItem() != Items.CROSSBOW) {
-            endCombat();
-            return;
-        }
-
-        switch (crossbowStage) {
-            case 0 -> {
-                if (isCrossbowCharged(held)) {
-                    mc.options.keyUse.setDown(false);
-                    crossbowStage = 1;
-                    fireTicks = 0;
-                    return;
-                }
-                if (mc.player.isUsingItem()) {
-                    chargeTicks++;
-                    fireTicks = 0;
-                } else if (++fireTicks > 5) {
-                    notifyWarning("Crossbow stopped loading before it was charged.");
-                    endCombat();
-                    return;
-                }
-                if (chargeTicks > crossbowTimeout.get()) {
-                    notifyWarning("Crossbow failed to load.");
-                    endCombat();
-                }
-            }
-            case 1 -> {
-                mc.options.keyUse.setDown(false);
-                mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
-                crossbowStage = 2;
-                fireTicks = 0;
-            }
-            case 2 -> {
-                if (!isCrossbowCharged(mc.player.getMainHandItem())) {
-                    endCombat();
-                    return;
-                }
-                if (++fireTicks > 10) {
-                    notifyWarning("Crossbow remained charged after the shot attempt.");
-                    endCombat();
-                }
-            }
-            default -> endCombat();
-        }
-    }
-
-    private void releaseUse() {
-        if (mc.options != null) mc.options.keyUse.setDown(false);
-        if (mc.player != null && mc.player.isUsingItem() && mc.gameMode != null) {
-            mc.gameMode.releaseUsingItem(mc.player);
-        }
-    }
-
-    private boolean isCrossbowCharged(ItemStack stack) {
-        var charged = stack.get(DataComponents.CHARGED_PROJECTILES);
-        return charged != null && !charged.isEmpty();
-    }
-
-    private boolean ensureWeapon() {
-        return switch (weaponMode.get()) {
-            case Auto -> autoWeapon();
-            case Weapon -> whitelistWeapon();
-            case Slot -> slotWeapon();
-        };
-    }
-
-    private boolean autoWeapon() {
-        if (!switchWeapon.get()) return isWeapon(mc.player.getMainHandItem());
-
-        FindItemResult best = findBestWeapon();
-        if (best == null) {
-            notifyWarning("No melee weapon found.");
-            return false;
-        }
-        return swapTo(best);
-    }
-
-    private boolean whitelistWeapon() {
-        List<String> whitelist = weaponWhitelist.get();
-        if (whitelist.isEmpty()) {
-            notifyWarning("Weapon whitelist is empty.");
-            return false;
-        }
-
-        for (String entry : whitelist) {
-            if (entry == null || entry.isBlank()) continue;
-            Item item = resolveItem(entry);
-            if (item == null) continue;
-
-            FindItemResult result = InvUtils.find(item);
-            if (result.found()) return swapTo(result);
-        }
-
-        notifyWarning("None of the whitelisted weapons are in your inventory.");
-        return false;
-    }
-
-    private boolean slotWeapon() {
-        int slot = weaponSlot.get() - 1;
-        if (mc.player.getInventory().getItem(slot).isEmpty()) {
-            notifyWarning("Weapon slot %s is empty.", weaponSlot.get());
-            return false;
-        }
-
-        selectedSlot = mc.player.getInventory().getSelectedSlot();
-        itemSlot = slot;
-        wasHeld = slot == selectedSlot;
-
-        if (!wasHeld) InvUtils.swap(slot, false);
-        return true;
-    }
-
-    private boolean swapTo(FindItemResult result) {
-        if (result.isMainHand()) return true;
-
-        selectedSlot = mc.player.getInventory().getSelectedSlot();
-        itemSlot = result.slot();
-        wasHeld = false;
-
-        if (result.isHotbar()) InvUtils.swap(itemSlot, false);
-        else InvUtils.quickSwap().fromId(selectedSlot).to(itemSlot);
-        return true;
-    }
-
-    private FindItemResult findBestWeapon() {
-        for (Item weapon : WEAPON_PRIORITY) {
-            FindItemResult result = InvUtils.find(weapon);
-            if (!result.found()) continue;
-            if (result.isHotbar() || searchInventory.get()) return result;
-        }
-        return null;
-    }
-
-    private boolean isWeapon(ItemStack stack) {
-        if (stack.isEmpty()) return false;
-
-        return switch (weaponMode.get()) {
-            case Auto -> WEAPON_PRIORITY.contains(stack.getItem());
-            case Weapon -> matchesWhitelist(stack.getItem());
-            case Slot -> mc.player.getInventory().getSelectedSlot() == weaponSlot.get() - 1;
-        };
-    }
-
-    private boolean matchesWhitelist(Item item) {
-        String path = BuiltInRegistries.ITEM.getKey(item).getPath();
-
-        for (String entry : weaponWhitelist.get()) {
-            if (entry == null || entry.isBlank()) continue;
-            if (itemPath(entry).equals(path)) return true;
-        }
-        return false;
-    }
-
-    private boolean whitelistContains(Item item) {
-        return matchesWhitelist(item);
-    }
-
-    private String itemPath(String entry) {
-        String raw = entry.trim().toLowerCase(Locale.ROOT);
-        int colon = raw.indexOf(':');
-        return colon >= 0 ? raw.substring(colon + 1) : raw;
-    }
-
-    private Item resolveItem(String entry) {
-        String path = itemPath(entry);
-        if (path.isEmpty()) return null;
-
-        for (Item item : BuiltInRegistries.ITEM) {
-            if (BuiltInRegistries.ITEM.getKey(item).getPath().equals(path)) return item;
-        }
-        for (Item item : BuiltInRegistries.ITEM) {
-            if (item.getName(new ItemStack(item)).getString().equalsIgnoreCase(entry.trim())) return item;
-        }
-        return null;
-    }
-
-    private boolean hasAmmo(CombatMode mode) {
-        if (mode == CombatMode.BOW) {
-            return InvUtils.find(Items.ARROW, Items.SPECTRAL_ARROW).found();
-        }
-        return InvUtils.find(Items.ARROW, Items.SPECTRAL_ARROW, Items.FIREWORK_ROCKET).found();
-    }
-
-    private Entity findTarget(double range) {
-        if (mc.level == null || mc.player == null) return null;
-
-        AABB box = mc.player.getBoundingBox().inflate(range);
-        LivingEntity best = null;
-        double bestValue = Double.MAX_VALUE;
-
-        for (LivingEntity candidate : mc.level.getEntitiesOfClass(LivingEntity.class, box)) {
-            if (!isValidTarget(candidate, range)) continue;
-
-            double value = sortMode.get() == SortMode.LowestHealth
-                ? candidate.getHealth()
-                : candidate.distanceToSqr(mc.player);
-
-            if (value < bestValue) {
-                bestValue = value;
-                best = candidate;
-            }
-        }
-        return best;
-    }
-
-    private boolean isValidTarget(Entity entity, double range) {
-        if (entity == null || mc.player == null || entity == mc.player) return false;
-        if (!entity.isAlive() || entity.isRemoved()) return false;
-
-        if (entity instanceof Player player) {
-            if (!targetPlayers.get()) return false;
-            if (ignoreFriends.get() && Friends.get().isFriend(player)) return false;
-        } else if (entity instanceof LivingEntity) {
-            if (!targetMobs.get()) return false;
-        } else {
-            return false;
-        }
-
-        return entity.distanceTo(mc.player) <= range;
-    }
-
     // --- events ---------------------------------------------------------
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
         if (mc.player == null) return;
         rememberEquippedArmor();
-
-        if (combatMode != CombatMode.NONE) {
-            tickCombat();
-            return;
+        if (isUsing) {
+            if (restorePendingTicks > 0 && --restorePendingTicks == 0) {
+                restoreSlot(false);
+                isUsing = false;
+                actionInProgress = false;
+            } else {
+                mc.options.keyUse.setDown(true);
+                return;
+            }
         }
-
-        if (!isUsing) return;
-
-        if (restorePendingTicks > 0 && --restorePendingTicks == 0) {
-            restoreSlot(false);
-            isUsing = false;
-            actionInProgress = false;
-            return;
+        if (sequenceRunning) {
+            if (delayUntil > 0 && System.currentTimeMillis() < delayUntil) return;
+            delayUntil = 0;
+            processActionSequence();
         }
-
-        mc.options.keyUse.setDown(true);
     }
 
     @EventHandler
     private void onPacketSend(PacketEvent.Send event) {
         if (!(event.packet instanceof ServerboundSetCarriedItemPacket)) return;
-        if (combatMode != CombatMode.NONE) return;
         stopUsing(true);
     }
 
     @EventHandler
     private void onStoppedUsingItem(StoppedUsingItemEvent event) {
-        if (combatMode != CombatMode.NONE) {
-            onCombatRelease();
-            return;
-        }
         stopUsing(false);
     }
 
     @EventHandler
     private void onFinishUsingItem(FinishUsingItemEvent event) {
-        if (combatMode != CombatMode.NONE) {
-            onCombatRelease();
-            return;
-        }
         stopUsing(false);
-    }
-
-    private void onCombatRelease() {
-        if (combatMode == CombatMode.BOW) endCombat();
-        // Crossbows finish loading through vanilla's use lifecycle.
-        // tickCrossbow observes the charged-projectiles component and fires it.
     }
 
     private void stopUsing(boolean cancelled) {
@@ -1170,10 +608,6 @@ private void notifyWarning(String message, Object... args) {
         else warning(message, args);
     }
 
-    private enum CombatMode {
-        NONE, MELEE, BOW, CROSSBOW
-    }
-
     public enum Action {
         None,
         Pearl,
@@ -1185,18 +619,7 @@ private void notifyWarning(String message, Object... args) {
         ChorusFruit,
         ElytraSwap,
         AddFriend,
-        Attack,
-        Bow,
-        Crossbow,
-        Combo,
+        Delay,
         Chat
-    }
-
-    public enum SortMode {
-        Closest, LowestHealth
-    }
-
-    public enum WeaponMode {
-        Auto, Weapon, Slot
     }
 }
