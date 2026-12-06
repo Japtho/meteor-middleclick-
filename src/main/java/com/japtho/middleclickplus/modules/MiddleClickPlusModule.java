@@ -20,7 +20,6 @@ import meteordevelopment.meteorclient.utils.misc.input.KeyAction;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
-import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -32,6 +31,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -231,22 +231,6 @@ public class MiddleClickPlusModule extends Module {
         .build()
     );
 
-    private final Setting<Boolean> aim = sgCombat.add(new BoolSetting.Builder()
-        .name("aim")
-        .description("Rotate toward the target while running a combat action.")
-        .defaultValue(true)
-        .build()
-    );
-
-    private final Setting<Double> projectilePitchOffset = sgCombat.add(new DoubleSetting.Builder()
-        .name("projectile-pitch-offset")
-        .description("Extra upward aim, in degrees, applied to bow and crossbow shots to counter drop.")
-        .defaultValue(0)
-        .min(-10)
-        .sliderRange(-10, 20)
-        .build()
-    );
-
     private final Setting<WeaponMode> weaponMode = sgCombat.add(new EnumSetting.Builder<WeaponMode>()
         .name("weapon-mode")
         .description("How the attack action picks a weapon. Auto uses the built-in priority list, Weapon uses the whitelist, Slot uses one fixed hotbar slot.")
@@ -364,6 +348,9 @@ public class MiddleClickPlusModule extends Module {
     private int chargeTicks;
     private int crossbowStage;
     private int fireTicks;
+    private int weaponWaitTicks;
+    private int weaponReadyTicks;
+    private int restorePendingTicks;
     private boolean combo;
 
     public MiddleClickPlusModule() {
@@ -531,50 +518,71 @@ public class MiddleClickPlusModule extends Module {
 
     private boolean swapElytra() {
         if (mc.player == null || mc.gameMode == null) return false;
+
         ItemStack worn = mc.player.getInventory().getItem(38);
-        ItemStack desired;
-        if (worn.is(Items.ELYTRA)) desired = lastEquippedChestplate;
-        else if (worn.is(ItemTags.CHEST_ARMOR) || worn.isEmpty()) desired = lastEquippedElytra;
-        else {
+        boolean wearingElytra = worn.is(Items.ELYTRA);
+        boolean wearingChestplate = worn.is(ItemTags.CHEST_ARMOR);
+        if (!wearingElytra && !wearingChestplate && !worn.isEmpty()) {
             notifyWarning("You must be wearing an elytra or chestplate to use this action.");
             return false;
         }
 
+        ItemStack desired = findPreferredArmor(!wearingElytra);
         if (desired.isEmpty()) {
-            notifyWarning("No previously equipped " + (worn.is(Items.ELYTRA) ? "chestplate" : "elytra") + " remembered.");
+            notifyWarning("No " + (wearingElytra ? "chestplate" : "elytra") + " found in your inventory.");
             return false;
         }
 
-        int inventorySlot = -1;
-        for (int i = 0; i < 36; i++) {
-            ItemStack candidate = mc.player.getInventory().getItem(i);
-            if (!candidate.isEmpty() && candidate.getItem() == desired.getItem()
-                && candidate.getComponents().equals(desired.getComponents())) {
-                inventorySlot = i;
-                break;
-            }
-        }
+        int inventorySlot = findMatchingInventoryStack(desired);
         if (inventorySlot < 0) {
-            notifyWarning("The previously equipped item is no longer in your inventory.");
+            notifyWarning("The selected armor item is no longer in your inventory.");
             return false;
         }
 
-        moveToArmor(inventorySlot);
+        // Chest armor is menu slot 6. Main inventory slots are 9-35;
+        // hotbar indices 0-8 map to menu slots 36-44.
+        int sourceMenuSlot = inventorySlot < 9 ? 36 + inventorySlot : inventorySlot;
+        int syncId = mc.player.inventoryMenu.containerId;
+        mc.gameMode.handleInventoryMouseClick(syncId, sourceMenuSlot, 0, ClickType.PICKUP, mc.player);
+        mc.gameMode.handleInventoryMouseClick(syncId, 6, 0, ClickType.PICKUP, mc.player);
+        mc.gameMode.handleInventoryMouseClick(syncId, sourceMenuSlot, 0, ClickType.PICKUP, mc.player);
         return true;
     }
 
-    private void moveToArmor(int inventorySlot) {
-        int chestMenuSlot = 6;
-        int hotbar = mc.player.getInventory().getSelectedSlot();
-
-        if (inventorySlot < 9) {
-            InvUtils.quickSwap().fromId(inventorySlot).to(chestMenuSlot);
-            return;
+    private ItemStack findPreferredArmor(boolean chestplate) {
+        ItemStack remembered = chestplate ? lastEquippedChestplate : lastEquippedElytra;
+        if (!remembered.isEmpty()) {
+            int rememberedSlot = findMatchingInventoryStack(remembered);
+            if (rememberedSlot >= 0) return mc.player.getInventory().getItem(rememberedSlot).copy();
         }
 
-        InvUtils.quickSwap().fromId(hotbar).to(inventorySlot);
-        InvUtils.quickSwap().fromId(hotbar).to(chestMenuSlot);
-        InvUtils.quickSwap().fromId(hotbar).to(inventorySlot);
+        if (!chestplate) {
+            for (int i = 0; i < 36; i++) {
+                ItemStack stack = mc.player.getInventory().getItem(i);
+                if (stack.is(Items.ELYTRA)) return stack.copy();
+            }
+            return ItemStack.EMPTY;
+        }
+
+        Item[] priority = {
+            Items.NETHERITE_CHESTPLATE, Items.DIAMOND_CHESTPLATE, Items.IRON_CHESTPLATE,
+            Items.CHAINMAIL_CHESTPLATE, Items.GOLDEN_CHESTPLATE, Items.LEATHER_CHESTPLATE
+        };
+        for (Item preferred : priority) {
+            for (int i = 0; i < 36; i++) {
+                ItemStack stack = mc.player.getInventory().getItem(i);
+                if (stack.is(preferred)) return stack.copy();
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private int findMatchingInventoryStack(ItemStack desired) {
+        for (int i = 0; i < 36; i++) {
+            ItemStack candidate = mc.player.getInventory().getItem(i);
+            if (!candidate.isEmpty() && ItemStack.isSameItemSameComponents(candidate, desired)) return i;
+        }
+        return -1;
     }
 
     private void sendChatAction(String text) {
@@ -604,7 +612,9 @@ public class MiddleClickPlusModule extends Module {
 
         if (immediate) {
             mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
-            restoreSlot(false);
+            actionInProgress = true;
+            isUsing = true;
+            restorePendingTicks = 1;
         } else {
             mc.options.keyUse.setDown(true);
             isUsing = true;
@@ -653,6 +663,8 @@ public class MiddleClickPlusModule extends Module {
             combatTarget = resolved;
             combatMode = mode;
             combatTicks = 0;
+            weaponWaitTicks = 0;
+            weaponReadyTicks = 0;
             return true;
         }
 
@@ -720,7 +732,9 @@ public class MiddleClickPlusModule extends Module {
         chargeTicks = 0;
 
         if (mc.options != null) mc.options.keyUse.setDown(false);
-        if (mc.player != null && mc.player.isUsingItem()) mc.player.releaseUsingItem();
+        if (mc.player != null && mc.player.isUsingItem() && mc.gameMode != null) {
+            mc.gameMode.releaseUsingItem(mc.player);
+        }
 
         isUsing = false;
         actionInProgress = false;
@@ -741,7 +755,6 @@ public class MiddleClickPlusModule extends Module {
         }
 
         combatTicks++;
-        aimAt(combatTarget);
 
         switch (combatMode) {
             case MELEE -> tickMelee();
@@ -761,13 +774,18 @@ public class MiddleClickPlusModule extends Module {
             return;
         }
 
-        if (combatTicks % 4 == 0) ensureWeapon();
         if (!isWeapon(mc.player.getMainHandItem())) {
-            endCombat();
+            ensureWeapon();
+            weaponReadyTicks = 0;
+            if (++weaponWaitTicks > 12) {
+                notifyWarning("Weapon did not reach your hand in time.");
+                endCombat();
+            }
             return;
         }
-        if (mc.player.getAttackStrengthScale(0.5f) < 1.0f) return;
 
+        if (++weaponReadyTicks < 2) return;
+        if (mc.player.getAttackStrengthScale(0.5f) < 1.0f) return;
         mc.gameMode.attack(mc.player, combatTarget);
         mc.player.swing(InteractionHand.MAIN_HAND);
     }
@@ -784,16 +802,21 @@ public class MiddleClickPlusModule extends Module {
 
         if (mc.player.isUsingItem()) {
             chargeTicks++;
-        } else if (chargeTicks > 0) {
-            endCombat();
-            return;
-        } else if (combatTicks > 10) {
-            notifyWarning("Bow failed to draw.");
-            endCombat();
+            if (chargeTicks >= bowCharge.get()) {
+                mc.gameMode.releaseUsingItem(mc.player);
+                mc.options.keyUse.setDown(false);
+            }
             return;
         }
 
-        if (chargeTicks >= bowCharge.get()) releaseUse();
+        if (chargeTicks > 0) {
+            endCombat();
+            return;
+        }
+        if (combatTicks > 10) {
+            notifyWarning("Bow failed to draw.");
+            endCombat();
+        }
     }
 
     private void tickCrossbow() {
@@ -811,13 +834,16 @@ public class MiddleClickPlusModule extends Module {
         switch (crossbowStage) {
             case 0 -> {
                 if (isCrossbowCharged(held)) {
-                    releaseUse();
+                    mc.options.keyUse.setDown(false);
                     crossbowStage = 1;
                     fireTicks = 0;
                     return;
                 }
-                if (mc.player.isUsingItem()) chargeTicks++;
-                else if (chargeTicks > 0) {
+                if (mc.player.isUsingItem()) {
+                    chargeTicks++;
+                    fireTicks = 0;
+                } else if (++fireTicks > 5) {
+                    notifyWarning("Crossbow stopped loading before it was charged.");
                     endCombat();
                     return;
                 }
@@ -827,48 +853,35 @@ public class MiddleClickPlusModule extends Module {
                 }
             }
             case 1 -> {
-                fireTicks++;
-                if (fireTicks == 1) mc.options.keyUse.setDown(true);
-                if (fireTicks >= 5) {
-                    releaseUse();
-                    crossbowStage = 2;
-                    fireTicks = 0;
+                mc.options.keyUse.setDown(false);
+                mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+                crossbowStage = 2;
+                fireTicks = 0;
+            }
+            case 2 -> {
+                if (!isCrossbowCharged(mc.player.getMainHandItem())) {
+                    endCombat();
+                    return;
+                }
+                if (++fireTicks > 10) {
+                    notifyWarning("Crossbow remained charged after the shot attempt.");
+                    endCombat();
                 }
             }
-            default -> {
-                fireTicks++;
-                if (fireTicks >= 3) endCombat();
-            }
+            default -> endCombat();
         }
     }
 
     private void releaseUse() {
         if (mc.options != null) mc.options.keyUse.setDown(false);
-        if (mc.player != null && mc.player.isUsingItem()) mc.player.releaseUsingItem();
+        if (mc.player != null && mc.player.isUsingItem() && mc.gameMode != null) {
+            mc.gameMode.releaseUsingItem(mc.player);
+        }
     }
 
     private boolean isCrossbowCharged(ItemStack stack) {
         var charged = stack.get(DataComponents.CHARGED_PROJECTILES);
         return charged != null && !charged.isEmpty();
-    }
-
-    private void aimAt(Entity target) {
-        if (!aim.get() || target == null || mc.player == null) return;
-
-        double dx = target.getX() - mc.player.getX();
-        double dz = target.getZ() - mc.player.getZ();
-        double dy = target.getEyeY() - mc.player.getEyeY();
-        double horizontal = Math.sqrt(dx * dx + dz * dz);
-        if (horizontal < 0.001) return;
-
-        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        float pitch = (float) (-Math.toDegrees(Math.atan2(dy, horizontal)));
-
-        if (combatMode == CombatMode.BOW || combatMode == CombatMode.CROSSBOW) {
-            pitch -= (float) (double) projectilePitchOffset.get();
-        }
-
-        Rotations.rotate(yaw, Math.max(-90f, Math.min(90f, pitch)));
     }
 
     private boolean ensureWeapon() {
@@ -880,7 +893,7 @@ public class MiddleClickPlusModule extends Module {
     }
 
     private boolean autoWeapon() {
-        if (!switchWeapon.get() && isWeapon(mc.player.getMainHandItem())) return true;
+        if (!switchWeapon.get()) return isWeapon(mc.player.getMainHandItem());
 
         FindItemResult best = findBestWeapon();
         if (best == null) {
@@ -1048,6 +1061,13 @@ public class MiddleClickPlusModule extends Module {
 
         if (!isUsing) return;
 
+        if (restorePendingTicks > 0 && --restorePendingTicks == 0) {
+            restoreSlot(false);
+            isUsing = false;
+            actionInProgress = false;
+            return;
+        }
+
         mc.options.keyUse.setDown(true);
     }
 
@@ -1077,13 +1097,9 @@ public class MiddleClickPlusModule extends Module {
     }
 
     private void onCombatRelease() {
-        switch (combatMode) {
-            case BOW -> endCombat();
-            case CROSSBOW -> {
-                if (crossbowStage == 0) endCombat();
-            }
-            default -> { }
-        }
+        if (combatMode == CombatMode.BOW) endCombat();
+        // Crossbows finish loading through vanilla's use lifecycle.
+        // tickCrossbow observes the charged-projectiles component and fires it.
     }
 
     private void stopUsing(boolean cancelled) {
@@ -1102,6 +1118,7 @@ public class MiddleClickPlusModule extends Module {
         } else if (swapBack.get() && !cancelled) {
             InvUtils.swapBack();
         }
+        restorePendingTicks = 0;
     }
 
     private String replaceVariables(String input, Entity target) {
@@ -1117,11 +1134,12 @@ public class MiddleClickPlusModule extends Module {
         String type = target == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
         String health = target instanceof LivingEntity living ? Float.toString(living.getHealth()) : "";
         String maxHealth = target instanceof LivingEntity living ? Float.toString(living.getMaxHealth()) : "";
-        String x = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.getX());
-        String y = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.getY());
-        String z = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.getZ());
-        String coords = target == null ? "" : x + ", " + y + ", " + z;
-        String blockPos = target == null ? "" : target.blockPosition().toString();
+        Entity positionSource = target != null ? target : mc.player;
+        String x = String.format(Locale.ROOT, "%.2f", positionSource.getX());
+        String y = String.format(Locale.ROOT, "%.2f", positionSource.getY());
+        String z = String.format(Locale.ROOT, "%.2f", positionSource.getZ());
+        String coords = x + ", " + y + ", " + z;
+        String blockPos = positionSource.blockPosition().toString();
         String distance = target == null ? "" : String.format(Locale.ROOT, "%.2f", target.distanceTo(mc.player));
         String myHealth = Float.toString(mc.player.getHealth());
 
