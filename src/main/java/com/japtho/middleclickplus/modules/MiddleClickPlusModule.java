@@ -8,9 +8,12 @@ import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.EnumSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
+import meteordevelopment.meteorclient.settings.KeybindSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.settings.StringSetting;
+import meteordevelopment.meteorclient.utils.misc.Keybind;
+import meteordevelopment.meteorclient.events.meteor.KeyInputEvent;
 import meteordevelopment.meteorclient.systems.friends.Friend;
 import meteordevelopment.meteorclient.systems.friends.Friends;
 import meteordevelopment.meteorclient.systems.modules.Module;
@@ -165,15 +168,34 @@ public class MiddleClickPlusModule extends Module {
         .build()
     );
 
-    private final Setting<Integer> delayMs = sgActions.add(new IntSetting.Builder()
-        .name("delay-ms").description("Duration of each Delay action, in milliseconds.")
-        .defaultValue(500).min(0).sliderMax(10000)
-        .visible(() -> action1.get() == Action.Delay || action2.get() == Action.Delay
-            || action3.get() == Action.Delay || action4.get() == Action.Delay
-            || action5.get() == Action.Delay || action6.get() == Action.Delay
-            || action7.get() == Action.Delay || action8.get() == Action.Delay)
-        .build()
-    );
+
+
+    private final Setting<Integer> delay1 = delaySetting(1, action1);
+    private final Setting<Integer> delay2 = delaySetting(2, action2);
+    private final Setting<Integer> delay3 = delaySetting(3, action3);
+    private final Setting<Integer> delay4 = delaySetting(4, action4);
+    private final Setting<Integer> delay5 = delaySetting(5, action5);
+    private final Setting<Integer> delay6 = delaySetting(6, action6);
+    private final Setting<Integer> delay7 = delaySetting(7, action7);
+    private final Setting<Integer> delay8 = delaySetting(8, action8);
+
+    private final Setting<String> action1Target = swapToSetting(1, action1);
+    private final Setting<String> action2Target = swapToSetting(2, action2);
+    private final Setting<String> action3Target = swapToSetting(3, action3);
+    private final Setting<String> action4Target = swapToSetting(4, action4);
+    private final Setting<String> action5Target = swapToSetting(5, action5);
+    private final Setting<String> action6Target = swapToSetting(6, action6);
+    private final Setting<String> action7Target = swapToSetting(7, action7);
+    private final Setting<String> action8Target = swapToSetting(8, action8);
+
+    private final Setting<Keybind> action1Bind = actionBind(1);
+    private final Setting<Keybind> action2Bind = actionBind(2);
+    private final Setting<Keybind> action3Bind = actionBind(3);
+    private final Setting<Keybind> action4Bind = actionBind(4);
+    private final Setting<Keybind> action5Bind = actionBind(5);
+    private final Setting<Keybind> action6Bind = actionBind(6);
+    private final Setting<Keybind> action7Bind = actionBind(7);
+    private final Setting<Keybind> action8Bind = actionBind(8);
 
     private final Setting<String> variableReference = sgVariables.add(new StringSetting.Builder()
         .name("reference")
@@ -244,8 +266,8 @@ public class MiddleClickPlusModule extends Module {
     private ItemStack lastEquippedChestplate = ItemStack.EMPTY;
 
     public MiddleClickPlusModule() {
-        super(com.japtho.middleclickplus.MiddleClickPlus.CATEGORY, "middle-click-plus",
-            "Run configurable actions, commands and messages on middle-click.");
+        super(com.japtho.middleclickplus.MiddleClickPlus.CATEGORY, "meteor-macro",
+            "Run configurable actions, commands and messages with middle-click or custom keybinds.");
     }
 
     @Override
@@ -281,8 +303,9 @@ public class MiddleClickPlusModule extends Module {
             String action = replaceVariables(rawAction.trim(), sequenceTarget);
             String key = action.toLowerCase(Locale.ROOT);
             if (key.equals("delay")) {
-                if (delayMs.get() > 0) {
-                    delayUntil = System.currentTimeMillis() + delayMs.get();
+                int delay = delayForSlot(nextActionIndex - 1);
+                if (delay > 0) {
+                    delayUntil = System.currentTimeMillis() + delay;
                     return;
                 }
                 continue;
@@ -313,6 +336,12 @@ public class MiddleClickPlusModule extends Module {
                     }
                 }
                 case "elytraswap", "elytra" -> { if (swapElytra()) sequencePerformed = true; }
+                case "elytraequip" -> { if (equipArmor(true)) sequencePerformed = true; }
+                case "elytradequip" -> { if (equipArmor(false)) sequencePerformed = true; }
+                case "swapto" -> {
+                    String target = targetForSlot(nextActionIndex - 1);
+                    if (swapTo(target)) sequencePerformed = true;
+                }
                 case "addfriend" -> {
                     if (sequenceTarget instanceof Player player) {
                         toggleFriend(player); sequencePerformed = true;
@@ -335,16 +364,8 @@ public class MiddleClickPlusModule extends Module {
     }
 
     private List<String> configuredActions() {
-        return List.of(
-            actionValue(action1.get(), action1Text.get()),
-            actionValue(action2.get(), action2Text.get()),
-            actionValue(action3.get(), action3Text.get()),
-            actionValue(action4.get(), action4Text.get()),
-            actionValue(action5.get(), action5Text.get()),
-            actionValue(action6.get(), action6Text.get()),
-            actionValue(action7.get(), action7Text.get()),
-            actionValue(action8.get(), action8Text.get())
-        );
+        return List.of(configuredAction(0), configuredAction(1), configuredAction(2), configuredAction(3),
+            configuredAction(4), configuredAction(5), configuredAction(6), configuredAction(7));
     }
 
     private String actionValue(Action action, String text) {
@@ -358,10 +379,152 @@ public class MiddleClickPlusModule extends Module {
             case EnchantedGoldenApple -> "egap";
             case ChorusFruit -> "chorus";
             case ElytraSwap -> "elytraswap";
+            case ElytraEquip -> "elytraequip";
+            case ElytraDequip -> "elytradequip";
+            case SwapTo -> "swapto";
             case AddFriend -> "addfriend";
             case Delay -> "delay";
             case Chat -> text == null ? "" : text;
         };
+    }
+
+
+    private Setting<Integer> delaySetting(int slot, Setting<Action> action) {
+        return sgActions.add(new IntSetting.Builder()
+            .name("action-" + slot + "-delay-ms")
+            .description("Delay duration for this slot, in milliseconds.")
+            .defaultValue(500).min(0).sliderMax(10000)
+            .visible(() -> action.get() == Action.Delay)
+            .build());
+    }
+
+    private Setting<String> swapToSetting(int slot, Setting<Action> action) {
+        return sgActions.add(new StringSetting.Builder()
+            .name("action-" + slot + "-swap-to")
+            .description("For SwapTo: enter a hotbar slot (1-9) or an item ID/name, e.g. minecraft:ender_pearl.")
+            .defaultValue("")
+            .visible(() -> action.get() == Action.SwapTo)
+            .build());
+    }
+
+    private Setting<Keybind> actionBind(int slot) {
+        return sgActions.add(new KeybindSetting.Builder()
+            .name("action-" + slot + "-keybind")
+            .description("Optional keybind that runs only this action slot.")
+            .defaultValue(Keybind.none())
+            .action(() -> runBoundAction(slot - 1))
+            .build());
+    }
+
+    private int delayForSlot(int slot) {
+        return switch (slot) {
+            case 0 -> delay1.get();
+            case 1 -> delay2.get();
+            case 2 -> delay3.get();
+            case 3 -> delay4.get();
+            case 4 -> delay5.get();
+            case 5 -> delay6.get();
+            case 6 -> delay7.get();
+            case 7 -> delay8.get();
+            default -> 500;
+        };
+    }
+
+    private String targetForSlot(int slot) {
+        return switch (slot) {
+            case 0 -> action1Target.get();
+            case 1 -> action2Target.get();
+            case 2 -> action3Target.get();
+            case 3 -> action4Target.get();
+            case 4 -> action5Target.get();
+            case 5 -> action6Target.get();
+            case 6 -> action7Target.get();
+            case 7 -> action8Target.get();
+            default -> "";
+        };
+    }
+
+    private String configuredAction(int slot) {
+        return switch (slot) {
+            case 0 -> actionValue(action1.get(), action1Text.get());
+            case 1 -> actionValue(action2.get(), action2Text.get());
+            case 2 -> actionValue(action3.get(), action3Text.get());
+            case 3 -> actionValue(action4.get(), action4Text.get());
+            case 4 -> actionValue(action5.get(), action5Text.get());
+            case 5 -> actionValue(action6.get(), action6Text.get());
+            case 6 -> actionValue(action7.get(), action7Text.get());
+            case 7 -> actionValue(action8.get(), action8Text.get());
+            default -> "";
+        };
+    }
+
+    private void runBoundAction(int slot) {
+        if (mc.player == null || mc.level == null || mc.screen != null || isUsing || sequenceRunning) return;
+        if (onlyWhileSneaking.get() && !mc.options.keyShift.isDown()) return;
+        String action = configuredAction(slot);
+        if (action == null || action.isBlank()) return;
+        queuedActions = List.of(action);
+        nextActionIndex = 0;
+        sequenceTarget = mc.crosshairPickEntity;
+        delayUntil = 0;
+        sequencePerformed = false;
+        heldActionStarted = false;
+        sequenceRunning = true;
+        processActionSequence();
+    }
+
+    private boolean swapTo(String target) {
+        if (mc.player == null || mc.gameMode == null || target == null || target.isBlank()) {
+            notifyWarning("SwapTo needs a slot number (1-9) or item ID/name.");
+            return false;
+        }
+        String value = target.trim();
+        if (value.matches("[1-9]")) {
+            int slot = Integer.parseInt(value) - 1;
+            InvUtils.swap(slot, false);
+            return true;
+        }
+
+        String wanted = value.toLowerCase(Locale.ROOT);
+        if (!wanted.contains(":")) wanted = "minecraft:" + wanted.replace(' ', '_');
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (stack.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+            if (!id.equals(wanted) && !path.equals(wanted.substring(wanted.indexOf(':') + 1))) continue;
+
+            if (i < 9) {
+                InvUtils.swap(i, false);
+            } else {
+                int selected = mc.player.getInventory().getSelectedSlot();
+                InvUtils.quickSwap().fromId(selected).to(i);
+            }
+            return true;
+        }
+        notifyWarning("SwapTo could not find item: " + target);
+        return false;
+    }
+
+    private boolean equipArmor(boolean wantElytra) {
+        if (mc.player == null || mc.gameMode == null) return false;
+        ItemStack worn = mc.player.getInventory().getItem(38);
+        if (wantElytra && worn.is(Items.ELYTRA)) return false;
+        if (!wantElytra && worn.is(ItemTags.CHEST_ARMOR)) return false;
+
+        ItemStack desired = findPreferredArmor(!wantElytra);
+        if (desired.isEmpty()) {
+            notifyWarning("No " + (wantElytra ? "elytra" : "chestplate") + " found in your inventory.");
+            return false;
+        }
+        int inventorySlot = findMatchingInventoryStack(desired);
+        if (inventorySlot < 0) return false;
+        int sourceMenuSlot = inventorySlot < 9 ? 36 + inventorySlot : inventorySlot;
+        int syncId = mc.player.inventoryMenu.containerId;
+        mc.gameMode.handleContainerInput(syncId, sourceMenuSlot, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, 6, 0, ContainerInput.PICKUP, mc.player);
+        mc.gameMode.handleContainerInput(syncId, sourceMenuSlot, 0, ContainerInput.PICKUP, mc.player);
+        return true;
     }
 
     private void rememberEquippedArmor() {
@@ -492,7 +655,7 @@ public class MiddleClickPlusModule extends Module {
         wasHeld = result.isMainHand();
 
         if (!wasHeld) {
-            if (result.isHotbar()) InvUtils.swap(itemSlot, false);
+            if (result.isHotbar()) InvUtils.swap(itemSlot, swapBack.get());
             else InvUtils.quickSwap().fromId(selectedSlot).to(itemSlot);
         }
 
@@ -619,6 +782,9 @@ private void notifyWarning(String message, Object... args) {
         EnchantedGoldenApple,
         ChorusFruit,
         ElytraSwap,
+        ElytraEquip,
+        ElytraDequip,
+        SwapTo,
         AddFriend,
         Delay,
         Chat
